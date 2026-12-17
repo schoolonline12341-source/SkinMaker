@@ -75,6 +75,31 @@ unchanged, legs unchanged. Implemented in `mcFaceRects(part, scale, arms)` /
 - UI layout is functionally similar (that is the point of a "skin" rebuild) but
   every element is original markup/CSS.
 
+## E5 — Double-layer skins (2026-12-17)
+
+**What we studied:** the *wide* ("Player") template in `js/formats/minecraft/skin.ts`
+in the clean-room Blockbench reference copy — geometry placement facts only:
+1. **Limb placement conventions**: Right Arm (uv 40,16) sits on the **−x** side
+   (origin −5,22,0), Left Arm (uv 32,48) on **+x** (origin 5,22,0); legs at the
+   vanilla ∓1.9 pivot offsets (boxes −3.9..0.1 / −0.1..3.9).
+2. **Double-layer shells**: the outer layer is a same-shaped box with constant
+   inflate — **0.25** for jacket, sleeves, and pants (hat uses the classic 0.5) —
+   each with its own UV region (hat 32,0 · jacket 16,32 · rightSleeve 40,32 ·
+   leftSleeve 48,48 · rightPants 0,32 · leftPants 0,48).
+
+**What we built (original code):**
+- `defaultRig` now has **12 elements** — 6 body cubes + 6 shells (hat 0.5 inflate,
+  jacket/sleeves/pants 0.25), each marked `overlay`, with vanilla-correct limb sides
+  and leg offsets (this fixed our earlier mirrored-arm and overlapping-leg bugs).
+- `applyArmVariant` converts arms **and their sleeve shells** between wide/slim.
+- Preset generation leaves overlay interiors **transparent** (layers read as real 3D
+  depth, not puffed solids) and paints accents: sleeve/pants cuffs, jacket collar +
+  zip. Hat stays hair-colored volume. The Rust generator mirrors it exactly.
+- Viewport `pickSolid()` looks *through* transparent overlay texels, so painting an
+  empty jacket paints the body beneath.
+- `tools/core-tests.mjs` asserts all of it (placement, inflate values, transparency,
+  accents) — written before the implementation (TDD).
+
 ## Legal
 Blockbench is licensed GPL-3.0 by JannisX11. Minecraft is a trademark of
 Mojang Studios. This project is MIT-licensed and intended for learning and

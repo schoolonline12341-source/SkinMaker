@@ -400,17 +400,20 @@ fn generate_base_64(preset: &str, seed: u64, slim: bool) -> Vec<u8> {
     let mut buf = create_texture(w, h, [0, 0, 0, 0]);
     let mut rand = mulberry32(seed.wrapping_mul(2654435761));
 
-    // Base fills per part
+    // Base fills per part — second-layer shells (jacket, sleeves, pants) stay
+    // transparent so the overlay reads as 3D depth; their accents come below.
     for (part, u, v, pw, ph, pd) in MC_LAYOUT {
+        if matches!(*part, "jacket" | "rightSleeve" | "leftSleeve" | "rightPants" | "leftPants") {
+            continue;
+        }
         let pw_eff = if slim && is_arm(part) { arm_w } else { *pw };
         let part_color = match *part {
             "head" | "rightArm" | "leftArm" => {
                 if *part == "head" { skin } else { shirt }
             }
             "hat" => hair,
-            "body" | "rightSleeve" | "leftSleeve" => shirt,
-            "rightLeg" | "leftLeg" | "rightPants" | "leftPants" => pants,
-            "jacket" => shade(shirt, -0.12),
+            "body" => shirt,
+            "rightLeg" | "leftLeg" => pants,
             _ => shirt,
         };
         let uv = unwrap_box(*u, *v, pw_eff, *ph, *pd);
@@ -418,6 +421,28 @@ fn generate_base_64(preset: &str, seed: u64, slim: bool) -> Vec<u8> {
             fill_rect(&mut buf, w, h, r.x as i64, r.y as i64, r.w as i64, r.h as i64, part_color);
         }
     }
+
+    // Overlay accents: sleeve + pants cuffs, jacket collar & zip
+    let uv_of = |part: &str| {
+        let (_, u, v, pw, ph, pd) = *MC_LAYOUT.iter().find(|p| p.0 == part).unwrap();
+        let pw_eff = if slim && is_arm(part) { arm_w } else { pw };
+        unwrap_box(u, v, pw_eff, ph, pd)
+    };
+    for part in ["rightSleeve", "leftSleeve"] {
+        let uv = uv_of(part);
+        for f in [uv.right, uv.front, uv.left, uv.back] {
+            fill_rect(&mut buf, w, h, f.x as i64, (f.y + f.h - 2) as i64, f.w as i64, 2, shade(shirt, -0.18));
+        }
+    }
+    for part in ["rightPants", "leftPants"] {
+        let uv = uv_of(part);
+        for f in [uv.right, uv.front, uv.left, uv.back] {
+            fill_rect(&mut buf, w, h, f.x as i64, (f.y + f.h - 2) as i64, f.w as i64, 2, shade(pants, -0.18));
+        }
+    }
+    let jacket = uv_of("jacket").front;
+    fill_rect(&mut buf, w, h, jacket.x as i64, jacket.y as i64, jacket.w as i64, 1, shade(shirt, -0.22));
+    fill_rect(&mut buf, w, h, (jacket.x + 3) as i64, (jacket.y + 1) as i64, 2, 8, accent);
 
     // Shoes on both legs
     for (u, v) in [(0u32, 16u32), (16, 48)] {

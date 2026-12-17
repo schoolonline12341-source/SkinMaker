@@ -301,36 +301,61 @@ export function scaleUVRects(uv, factor) {
 }
 
 /**
- * Default Steve-rig element list (positions in model units, origin at body center).
- * `uv` maps face name → rect; `part` links back to the standard layout.
+ * Default character rig — vanilla placement conventions (evidence E4/E5):
+ * Right Arm (uv 40,16) on the -x side, Left Arm (uv 32,48) on +x, legs at
+ * the vanilla ∓1.9 pivot offsets. Includes the double-layer shells (hat
+ * inflate 0.5; jacket, sleeves, pants inflate 0.25) so overlays render as
+ * real 3D depth.
  */
 export function defaultRig(scale = 1, arms = 'wide') {
   const armW = arms === 'slim' ? 3 : 4;
-  const rOuter = 4 + armW, lOuter = -(4 + armW);
+  const inf = (from, to, i) => [from.map((v) => v - i), to.map((v) => v + i)];
+  const shell = (id, name, part, origin, from, to) => ({
+    id, name, part, origin, from, to, rotation: [0, 0, 0],
+    uv: mcFaceRects(part, scale, arms), overlay: true, hidden: false,
+  });
+  const cube = (id, name, part, origin, from, to) => ({
+    id, name, part, origin, from, to, rotation: [0, 0, 0],
+    uv: mcFaceRects(part, scale, arms), overlay: false,
+  });
+
+  const headF = [-4, 24, -4], headT = [4, 32, 4];
+  const bodyF = [-4, 12, -2], bodyT = [4, 24, 2];
+  const armF = [12, -2], armT = [24, 2]; // y/z shared by arms
+  const legF = [0, -2], legT = [12, 2];
+  const lArm = armW + 4; // outer face distance from center
+
   return [
-    { id: 'head', name: 'Head', part: 'head', origin: [0, 24, 0], from: [-4, 24, -4], to: [4, 32, 4], rotation: [0, 0, 0], uv: mcFaceRects('head', scale, arms), overlay: false },
-    { id: 'hat', name: 'Hat', part: 'hat', origin: [0, 24, 0], from: [-4.25, 23.75, -4.25], to: [4.25, 32.25, 4.25], rotation: [0, 0, 0], uv: mcFaceRects('hat', scale, arms), overlay: true, hidden: false },
-    { id: 'body', name: 'Body', part: 'body', origin: [0, 24, 0], from: [-4, 12, -2], to: [4, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('body', scale, arms), overlay: false },
-    { id: 'rightArm', name: 'Right Arm', part: 'rightArm', origin: [5, 22, 0], from: [4, 12, -2], to: [rOuter, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('rightArm', scale, arms), overlay: false },
-    { id: 'leftArm', name: 'Left Arm', part: 'leftArm', origin: [-5, 22, 0], from: [lOuter, 12, -2], to: [-4, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('leftArm', scale, arms), overlay: false },
-    { id: 'rightLeg', name: 'Right Leg', part: 'rightLeg', origin: [1.9, 12, 0], from: [-2, 0, -2], to: [2, 12, 2], rotation: [0, 0, 0], uv: mcFaceRects('rightLeg', scale, arms), overlay: false },
-    { id: 'leftLeg', name: 'Left Leg', part: 'leftLeg', origin: [-1.9, 12, 0], from: [-2, 0, -2], to: [2, 12, 2], rotation: [0, 0, 0], uv: mcFaceRects('leftLeg', scale, arms), overlay: false },
+    cube('head', 'Head', 'head', [0, 24, 0], headF, headT),
+    shell('hat', 'Hat', 'hat', [0, 24, 0], ...inf(headF, headT, 0.5)),
+    cube('body', 'Body', 'body', [0, 24, 0], bodyF, bodyT),
+    shell('jacket', 'Jacket', 'jacket', [0, 24, 0], ...inf(bodyF, bodyT, 0.25)),
+    cube('rightArm', 'Right Arm', 'rightArm', [-5, 22, 0], [-lArm, ...armF], [-4, ...armT]),
+    shell('rightSleeve', 'Right Sleeve', 'rightSleeve', [-5, 22, 0], ...inf([-lArm, ...armF], [-4, ...armT], 0.25)),
+    cube('leftArm', 'Left Arm', 'leftArm', [5, 22, 0], [4, ...armF], [lArm, ...armT]),
+    shell('leftSleeve', 'Left Sleeve', 'leftSleeve', [5, 22, 0], ...inf([4, ...armF], [lArm, ...armT], 0.25)),
+    cube('rightLeg', 'Right Leg', 'rightLeg', [-1.9, 12, 0], [-3.9, ...legF], [0.1, ...legT]),
+    shell('rightPants', 'Right Pants', 'rightPants', [-1.9, 12, 0], ...inf([-3.9, ...legF], [0.1, ...legT], 0.25)),
+    cube('leftLeg', 'Left Leg', 'leftLeg', [1.9, 12, 0], [-0.1, ...legF], [3.9, ...legT]),
+    shell('leftPants', 'Left Pants', 'leftPants', [1.9, 12, 0], ...inf([-0.1, ...legF], [3.9, ...legT], 0.25)),
   ];
 }
 
 /**
- * Convert the arm elements of a rig between wide (Steve) and slim (Alex).
- * Per the Minecraft format: the inner face stays flush with the body, the
- * outer face pulls in 1 unit, pivots and legs are unchanged. UV rects are
- * re-derived at the same layout origins. Mutates and returns `elements`.
+ * Convert the arm elements (and their sleeve shells) between wide (Steve) and
+ * slim (Alex). Per the format: inner face stays flush with the body, outer
+ * face pulls in 1 unit; sleeves follow with 0.25 inflate. Mutates + returns.
  */
 export function applyArmVariant(elements, arms, scale = 1) {
   for (const el of elements) {
     if (!el.part || !ARM_PARTS.includes(el.part)) continue;
-    const isRight = el.from[0] >= 0;
+    const isSleeve = el.part.endsWith('Sleeve');
+    const i = isSleeve ? 0.25 : 0;
     const armW = arms === 'slim' ? 3 : 4;
-    if (isRight) el.to[0] = 4 + armW;
-    else el.from[0] = -(4 + armW);
+    const inner = 4 - i, outer = 4 + armW + i;
+    const right = el.part.startsWith('right');
+    if (right) { el.from[0] = -outer; el.to[0] = -inner; }
+    else { el.from[0] = inner; el.to[0] = outer; }
     el.uv = mcFaceRects(el.part, scale, arms);
   }
   return elements;
@@ -440,18 +465,20 @@ const PRESET_PALETTES = {
 };
 
 function fillSkinBase(buf, w, h, layout, colors, arms = 'wide') {
+  // Base layer fills only the inner skin. Second-layer shells (jacket,
+  // sleeves, pants) stay transparent so the overlay reads as real 3D depth;
+  // accent trim for them is painted separately. Hat stays hair-colored.
   const parts = {
     head: colors.skin, hat: colors.hair,
-    body: colors.shirt, jacket: shadeHex(colors.shirt, -0.12),
+    body: colors.shirt,
     rightArm: colors.shirt, leftArm: colors.shirt,
-    rightSleeve: shadeHex(colors.shirt, -0.15), leftSleeve: shadeHex(colors.shirt, -0.15),
     rightLeg: colors.pants, leftLeg: colors.pants,
-    rightPants: shadeHex(colors.pants, -0.15), leftPants: shadeHex(colors.pants, -0.15),
   };
   for (const part of Object.keys(layout)) {
+    const c = parts[part];
+    if (!c) continue;
     const rects = mcFaceRects(part, 1, arms);
-    const c = hexToRgb(parts[part] || colors.shirt);
-    for (const r of Object.values(rects)) fillRect(buf, w, h, r.x, r.y, r.w, r.h, c);
+    for (const r of Object.values(rects)) fillRect(buf, w, h, r.x, r.y, r.w, r.h, hexToRgb(c));
   }
 }
 
@@ -524,6 +551,27 @@ function generateBase64(preset, seed = 1, arms = 'wide') {
       fillRect(buf, w, h, f.x, f.y + f.h - 3, f.w, 3, hexToRgb(colors.skin));
     }
   }
+
+  // Overlay accents: sleeve + pants cuffs, jacket collar & zip
+  const cuffS = hexToRgb(shadeHex(colors.shirt, -0.18));
+  for (const part of ['rightSleeve', 'leftSleeve']) {
+    const r = mcFaceRects(part, 1, arms);
+    for (const face of ['right', 'front', 'left', 'back']) {
+      const f = r[face];
+      fillRect(buf, w, h, f.x, f.y + f.h - 2, f.w, 2, cuffS);
+    }
+  }
+  const cuffP = hexToRgb(shadeHex(colors.pants, -0.18));
+  for (const part of ['rightPants', 'leftPants']) {
+    const r = mcFaceRects(part, 1, arms);
+    for (const face of ['right', 'front', 'left', 'back']) {
+      const f = r[face];
+      fillRect(buf, w, h, f.x, f.y + f.h - 2, f.w, 2, cuffP);
+    }
+  }
+  const jacket = mcFaceRects('jacket', 1, arms).front;
+  fillRect(buf, w, h, jacket.x, jacket.y, jacket.w, 1, hexToRgb(shadeHex(colors.shirt, -0.22)));
+  fillRect(buf, w, h, jacket.x + 3, jacket.y + 1, 2, 8, hexToRgb(colors.accent));
 
   // Deterministic fabric noise on shirt and pants
   for (let y = 0; y < h; y++) {

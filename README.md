@@ -30,10 +30,10 @@ npm run rust         # cargo test + release build (needs rustup, no crates.io)
 | | |
 |---|---|
 | **UI** | Blockbench-style start screen (Quick Setup: keymap / language / theme), editor with menu bar, tool rail, outliner, 3D viewport, tabbed right panel, status bar |
-| **Modeling** | standard Minecraft rig (head/hat/body/arms/legs), **wide (Steve) *and* slim (Alex) arms** with live conversion, add / duplicate / delete / rename cubes, per-element position · size · rotation, visibility, fake-AO shading |
+| **Modeling** | standard Minecraft rig (head/hat/body/arms/legs), **wide (Steve) *and* slim (Alex) arms** with live conversion, **double-layer shells (hat/jacket/sleeves/pants)** for 3D-look overlays, add / duplicate / delete / rename cubes, per-element position · size · rotation, visibility, fake-AO shading |
 | **Resolutions** | **32×32 · 64×64 · 128×128 (Bedrock-HD)** · 64×32 legacy import — resize rescales artwork + UVs, presets generate natively at 128 with the ×2 layout |
 | **Texturing** | pixel paint (pencil, eraser, flood fill, eyedropper), brush size, mirror-X painting, palette auto-extract, quantize, PNG import/export |
-| **3D paint** | paint directly on the model — raycast → UV → pixel |
+| **3D paint** | paint directly on the model — raycast → UV → pixel, looking through empty overlay layers to the surface beneath |
 | **UV** | Minecraft-cross unwrap per cuboid, per-face UV fields, auto-UV shelf packing around the standard layout |
 | **AI toolbox** | deterministic autopilot ("generate knight skin", "fix symmetry", "lint skin"), evidence journal, pluggable LLM planner, `SkinMaker.exec()` console API |
 | **Agent API** | every capability exposed as `POST /api/tools/:id` (`area_object_action` ids) — [docs/AGENT_TOOLS.md](docs/AGENT_TOOLS.md) |

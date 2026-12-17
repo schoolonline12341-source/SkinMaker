@@ -8,3 +8,4 @@ fix-ui	Bind props listeners once; bind AI chips; render plugin cards; planner 'f
 fix-server-400	Route regex let malformed project ids fall through to static (404 not 400)	404 on bad id	400 on bad id	root-cause: route gated before slug validation	http battery red→green
 verify-all	Fresh full-suite verification (parity, core, regression, http, DOM, live server)	—	see docs/REVIEW.md §Verification	keep	npm test output
 arms-variants	Wide (Steve 4px) + slim (Alex 3px) arm support (TDD, Blockbench-template evidence)	rig was wide-only	both variants + live conversion, API arms arg	keep	20 core tests; live probes slim/wide/128
+double-layer-3d	3D overlay shells hat/jacket/sleeves/pants (TDD) + vanilla limb sides & leg offsets fixed + look-through painting	shells absent; arms mirrored; legs overlapped	12-element rig, transparent overlay bases + accents, pickSolid	keep	23 core tests; live probes jacket transparent, cuffs, slim discriminators

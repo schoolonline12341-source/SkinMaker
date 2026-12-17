@@ -269,7 +269,7 @@ export class Viewport {
         this._dragCapture = null;
       }
       if (dragging === 'orbit' && !moved && (this.tool === 'select' || this.tool === 'move')) {
-        const hit = this.pickFace();
+        const hit = this.pickSolid();
         if (hit?.object?.userData?.elementId) this.onSelect?.(hit.object.userData.elementId, e?.shiftKey);
       }
       dragging = null;
@@ -293,8 +293,29 @@ export class Viewport {
     return hits[0] || null;
   }
 
+  /**
+   * Pick that looks *through* transparent overlay shells (double layers):
+   * a hit on a nearly-empty overlay texel passes to whatever is beneath,
+   * so painting on an empty jacket paints the body below it.
+   */
+  pickSolid() {
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const meshes = [...this.meshes.values()].map((m) => m.mesh);
+    const hits = this.raycaster.intersectObjects(meshes, false);
+    for (const hit of hits) {
+      const el = this.state.project?.elements.find((e) => e.id === hit.object.userData.elementId);
+      if (el?.overlay && hit.uv) {
+        const x = Math.floor(hit.uv.x * this.state.texW);
+        const y = Math.floor((1 - hit.uv.y) * this.state.texH);
+        if (this.state.getPixel(x, y)[3] < 128) continue;
+      }
+      return hit;
+    }
+    return hits[0] || null;
+  }
+
   hover(e) {
-    const hit = this.pickFace();
+    const hit = this.pickSolid();
     const cursor = document.getElementById('paint-cursor');
     if (hit && hit.uv) {
       const x = Math.floor(hit.uv.x * this.state.texW);
@@ -314,7 +335,7 @@ export class Viewport {
 
   paintAt(e) {
     setPointerFromEvent(this, e);
-    const hit = this.pickFace();
+    const hit = this.pickSolid();
     if (!hit) return;
     if (this.tool === 'select' && !hit.face) return;
 
