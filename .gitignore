@@ -1,0 +1,5 @@
+node_modules/
+rust/skincore/target/
+data/projects/*.json
+*.log
+.DS_Store

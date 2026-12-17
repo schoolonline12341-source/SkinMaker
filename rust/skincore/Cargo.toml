@@ -1,0 +1,19 @@
+[package]
+name = "skincore"
+version = "0.1.0"
+edition = "2021"
+description = "SkinMaker core engine — texture/UV algorithms, CLI for the SkinMaker server (JS parity in shared/core.mjs)"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "skincore"
+path = "src/main.rs"
+
+[lib]
+name = "skincore"
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
+lto = true

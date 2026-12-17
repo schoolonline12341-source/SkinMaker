@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkinMaker — Blockbench-style skin editor</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='7' fill='%233e90ff'/%3E%3Crect x='10' y='10' width='12' height='12' rx='2' fill='%23101316'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <!-- ======================= START SCREEN ======================= -->
+  <div id="start-screen">
+    <div class="start-hero">
+      <h1>Craft skins like <em>Blockbench</em>.<br />Powered by a Rust core.</h1>
+      <p>A clean-room 3D skin studio: voxel rigging, pixel-perfect painting, procedural
+        generation and an agent toolbox — every capability exposed as a tool an AI can call.</p>
+      <div class="badge-row">
+        <span>◆ Rust + JS dual engine</span>
+        <span>◆ CDI plugin system</span>
+        <span>◆ 3D direct paint</span>
+        <span>◆ Fully customizable</span>
+      </div>
+    </div>
+
+    <div class="start-column" style="margin-top: 170px;">
+      <h2>Quick Setup</h2>
+      <label class="muted">Keymap</label>
+      <select class="start-select" id="setup-keymap">
+        <option value="default">Default (Trackpad/Mouse)</option>
+        <option value="blender">Blender-like</option>
+        <option value="minimal">Minimal</option>
+      </select>
+      <label class="muted">Language</label>
+      <select class="start-select" id="setup-language">
+        <option value="en">English</option>
+        <option value="it">Italiano</option>
+      </select>
+      <label class="muted">Theme</label>
+      <div class="theme-row">
+        <div class="theme-swatch active" data-t="dark"><div class="label">Dark</div></div>
+        <div class="theme-swatch" data-t="light"><div class="label">Light</div></div>
+        <div class="theme-swatch" data-t="contrast"><div class="label">Contrast</div></div>
+      </div>
+      <button class="btn small mt8" id="setup-more" style="width:100%">More themes &amp; custom colors…</button>
+    </div>
+
+    <div class="start-column" style="margin-top: 170px;">
+      <h2>New</h2>
+      <div class="new-grid">
+        <div class="new-card" data-new="minecraft_skin"><div class="ic">🧍</div><div><b>Minecraft Skin</b><small>64×64 · standard rig · ready for the game</small></div></div>
+        <div class="new-card" data-new="generic_model"><div class="ic">🧊</div><div><b>Generic Model</b><small>Free cuboid model on an empty texture</small></div></div>
+        <div class="new-card" data-new="preset"><div class="ic">🎨</div><div><b>Generated Preset</b><small>Let the procedural engine craft a character</small></div></div>
+      </div>
+      <div class="menu-sep"></div>
+      <div class="new-grid">
+        <div class="new-card" data-action="open-project"><div class="ic">📂</div><div><b>Open Project</b><small>From this machine or the server library</small></div></div>
+        <div class="new-card" data-action="import-png"><div class="ic">🖼️</div><div><b>Import Skin PNG</b><small>Paint over an existing skin texture</small></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= EDITOR ======================= -->
+  <div id="app">
+    <header id="topbar">
+      <div class="app-title"><div class="logo"></div>SkinMaker</div>
+
+      <div class="menu" data-menu="file"><button>File</button>
+        <div class="menu-dropdown">
+          <button class="menu-item" data-action="new-project">New Skin <span class="shortcut">Ctrl+N</span></button>
+          <button class="menu-item" data-action="open-project">Open Project… <span class="shortcut">Ctrl+O</span></button>
+          <button class="menu-item" data-action="save-project">Save to Server <span class="shortcut">Ctrl+S</span></button>
+          <button class="menu-item" data-action="export-png">Export Skin PNG <span class="shortcut">Ctrl+E</span></button>
+          <button class="menu-item" data-action="export-json">Export Project JSON</button>
+          <button class="menu-item" data-action="import-json">Import Project JSON…</button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-action="import-png">Import Texture PNG…</button>
+          <button class="menu-item" data-action="screenshot">Viewport Screenshot</button>
+        </div>
+      </div>
+
+      <div class="menu" data-menu="edit"><button>Edit</button>
+        <div class="menu-dropdown">
+          <button class="menu-item" data-action="undo">Undo <span class="shortcut">Ctrl+Z</span></button>
+          <button class="menu-item" data-action="redo">Redo <span class="shortcut">Ctrl+Y</span></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-action="add-cube">Add Cube <span class="shortcut">Ctrl+A</span></button>
+          <button class="menu-item" data-action="duplicate-cube">Duplicate Cube <span class="shortcut">Ctrl+D</span></button>
+          <button class="menu-item" data-action="delete-cube">Delete Cube <span class="shortcut">Del</span></button>
+        </div>
+      </div>
+
+      <div class="menu" data-menu="texture"><button>Texture</button>
+        <div class="menu-dropdown">
+          <button class="menu-item" data-action="mirror-x">Mirror Left → Right</button>
+          <button class="menu-item" data-action="mirror-y">Mirror Top → Bottom</button>
+          <button class="menu-item" data-action="auto-palette">Extract Palette</button>
+          <button class="menu-item" data-action="quantize">Quantize to Palette</button>
+          <button class="menu-item" data-action="generate-preset">Generate Preset Skin…</button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-action="clear-texture">Clear Texture</button>
+        </div>
+      </div>
+
+      <div class="menu" data-menu="view"><button>View</button>
+        <div class="menu-dropdown">
+          <button class="menu-item" data-action="toggle-grid">Toggle Grid <span class="shortcut">G</span></button>
+          <button class="menu-item" data-action="toggle-wireframe">Toggle Wireframe <span class="shortcut">W</span></button>
+          <button class="menu-item" data-action="toggle-outlines">Toggle Face Outlines</button>
+          <button class="menu-item" data-action="reset-camera">Reset Camera <span class="shortcut">Home</span></button>
+          <button class="menu-item" data-action="focus-selected">Focus Selected <span class="shortcut">F</span></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-action="fullscreen">Fullscreen <span class="shortcut">F11</span></button>
+        </div>
+      </div>
+
+      <div class="menu" data-menu="window"><button>Window</button>
+        <div class="menu-dropdown">
+          <button class="menu-item" data-action="panel-outliner">Outliner</button>
+          <button class="menu-item" data-action="panel-properties">Properties</button>
+          <button class="menu-item" data-action="panel-texture">Texture Paint</button>
+          <button class="menu-item" data-action="panel-ai">AI Toolbox</button>
+          <button class="menu-item" data-action="panel-plugins">Plugins</button>
+          <button class="menu-item" data-action="panel-settings">Settings</button>
+        </div>
+      </div>
+
+      <div class="menu" data-menu="help"><button>Help</button>
+        <div class="menu-dropdown">
+          <button class="menu-item" data-action="shortcuts">Keyboard Shortcuts</button>
+          <button class="menu-item" data-action="about">About SkinMaker</button>
+          <button class="menu-item" data-action="inspect-self">Agent Introspection (JSON)</button>
+        </div>
+      </div>
+
+      <div class="spacer"></div>
+      <div class="topbar-right">
+        <div class="mode-switch" id="mode-switch">
+          <button data-mode="edit" class="active">Edit</button>
+          <button data-mode="paint">Paint</button>
+          <button data-mode="animate">Pose</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="main">
+      <!-- tool rail -->
+      <nav id="toolrail">
+        <button class="icon-btn active" data-tool="select" title="Select (1)">⬚</button>
+        <button class="icon-btn" data-tool="move" title="Move (2)">✥</button>
+        <button class="icon-btn" data-tool="paint" title="Paint on model (3)">🖌</button>
+        <button class="icon-btn" data-tool="fill" title="Fill face (4)">⬒</button>
+        <button class="icon-btn" data-tool="eyedropper" title="Pick color (5)">💉</button>
+        <div class="sep"></div>
+        <button class="icon-btn" data-tool="orbit" title="Orbit (6)">◉</button>
+        <button class="icon-btn" data-tool="pan" title="Pan (7)">✋</button>
+        <div class="sep"></div>
+        <button class="icon-btn" data-action="undo" title="Undo">↩</button>
+        <button class="icon-btn" data-action="redo" title="Redo">↪</button>
+      </nav>
+
+      <!-- left panel -->
+      <aside class="panel" id="left-panel">
+        <div class="panel-header">Outliner <div class="grow"></div>
+          <button class="icon-btn" data-action="add-cube" title="Add cube" style="width:24px;height:24px">＋</button>
+        </div>
+        <div class="panel-body" id="outliner-list" style="flex: 0 0 38%; min-height: 120px;"></div>
+        <div class="panel-header">Palette</div>
+        <div class="panel-body">
+          <div class="panel-section">
+            <div class="field-row">
+              <label>Color</label>
+              <input type="color" id="paint-color" value="#b4886b" />
+              <button class="btn small" data-action="auto-palette">Auto</button>
+            </div>
+            <div class="palette-row" id="palette-row"></div>
+          </div>
+          <div class="panel-section">
+            <h4>Brush</h4>
+            <div class="switch-row"><span>Size</span><input type="range" id="brush-size" min="1" max="8" value="1" style="width:130px" /></div>
+            <div class="switch-row"><span>Mirror X while painting</span><input type="checkbox" id="mirror-paint" checked /></div>
+            <div class="switch-row"><span>3D direct paint</span><input type="checkbox" id="paint-3d" checked /></div>
+          </div>
+          <div class="panel-section">
+            <h4>Texture</h4>
+            <div class="field-row"><label>Size</label>
+              <select id="texture-size"><option>64</option><option>128</option></select>
+            </div>
+            <div class="tool-row">
+              <button class="btn small" data-action="import-png">Import PNG</button>
+              <button class="btn small" data-action="export-png">Export PNG</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- viewport -->
+      <div id="viewport-wrap">
+        <canvas id="viewport"></canvas>
+        <div class="viewport-hud">
+          <div class="hud-chip"><b id="hud-mode">Edit</b> mode · <span id="hud-tool">select</span></div>
+          <div class="hud-chip">LMB drag: <b id="hud-hint">orbit</b> · wheel: <b>zoom</b> · RMB: <b>pan</b></div>
+        </div>
+        <div class="viewport-tools">
+          <button class="icon-btn" data-action="reset-camera" title="Reset camera">⌂</button>
+          <button class="icon-btn" data-action="toggle-grid" title="Grid">#</button>
+          <button class="icon-btn" data-action="toggle-wireframe" title="Wireframe">◇</button>
+          <button class="icon-btn" data-action="screenshot" title="Screenshot">📷</button>
+        </div>
+        <div id="paint-cursor"></div>
+      </div>
+
+      <!-- right panel -->
+      <aside class="panel" id="right-panel">
+        <div class="tab-row" id="right-tabs">
+          <button data-tab="properties" class="active">Properties</button>
+          <button data-tab="texture">Texture</button>
+          <button data-tab="ai">AI</button>
+          <button data-tab="plugins">Plugins</button>
+          <button data-tab="settings">Settings</button>
+        </div>
+        <div class="panel-body">
+          <!-- properties -->
+          <div class="tab-page" data-page="properties">
+            <div class="panel-section hidden" id="props-empty">
+              <p class="muted">Select a cube in the outliner or click it in the viewport.</p>
+            </div>
+            <div class="panel-section hidden" id="props-form">
+              <h4>Element</h4>
+              <div class="field-row"><label>Name</label><input id="el-name" type="text" /></div>
+              <div class="field-row"><label>From</label>
+                <div class="axis-fields">
+                  <div class="axis-field x"><span>X</span><input id="el-from-x" type="number" step="0.5" /></div>
+                  <div class="axis-field y"><span>Y</span><input id="el-from-y" type="number" step="0.5" /></div>
+                  <div class="axis-field z"><span>Z</span><input id="el-from-z" type="number" step="0.5" /></div>
+                </div>
+              </div>
+              <div class="field-row"><label>To</label>
+                <div class="axis-fields">
+                  <div class="axis-field x"><span>X</span><input id="el-to-x" type="number" step="0.5" /></div>
+                  <div class="axis-field y"><span>Y</span><input id="el-to-y" type="number" step="0.5" /></div>
+                  <div class="axis-field z"><span>Z</span><input id="el-to-z" type="number" step="0.5" /></div>
+                </div>
+              </div>
+              <div class="field-row"><label>Rotation</label>
+                <div class="axis-fields">
+                  <div class="axis-field x"><span>X</span><input id="el-rot-x" type="number" step="5" /></div>
+                  <div class="axis-field y"><span>Y</span><input id="el-rot-y" type="number" step="5" /></div>
+                  <div class="axis-field z"><span>Z</span><input id="el-rot-z" type="number" step="5" /></div>
+                </div>
+              </div>
+            </div>
+            <div class="panel-section">
+              <h4>UV (selected face)</h4>
+              <div class="field-row"><label>Face</label>
+                <select id="uv-face">
+                  <option value="front">Front</option><option value="back">Back</option>
+                  <option value="right">Right</option><option value="left">Left</option>
+                  <option value="up">Top</option><option value="down">Bottom</option>
+                </select>
+              </div>
+              <div class="field-row"><label>Origin</label>
+                <div class="axis-fields" style="grid-template-columns: 1fr 1fr;">
+                  <div class="axis-field x"><span>U</span><input id="uv-x" type="number" step="1" /></div>
+                  <div class="axis-field y"><span>V</span><input id="uv-y" type="number" step="1" /></div>
+                </div>
+              </div>
+              <div class="tool-row">
+                <button class="btn small" data-action="uv-autoplace">Auto-UV all</button>
+                <button class="btn small" data-action="uv-from-box">Reset from box</button>
+              </div>
+            </div>
+            <div class="panel-section">
+              <h4>Display</h4>
+              <div class="switch-row"><span>Visible</span><input type="checkbox" id="el-visible" checked /></div>
+              <div class="switch-row"><span>Shade (fake AO)</span><input type="checkbox" id="el-shade" checked /></div>
+            </div>
+          </div>
+
+          <!-- texture -->
+          <div class="tab-page hidden" data-page="texture">
+            <div id="texture-wrap">
+              <canvas id="texture-canvas" width="64" height="64"></canvas>
+              <div class="tool-row">
+                <button class="icon-btn active" data-paint-tool="pencil" title="Pencil">✏</button>
+                <button class="icon-btn" data-paint-tool="eraser" title="Eraser">▭</button>
+                <button class="icon-btn" data-paint-tool="fill" title="Flood fill">⬒</button>
+                <button class="icon-btn" data-paint-tool="picker" title="Eyedropper">💉</button>
+                <button class="icon-btn" data-action="mirror-x" title="Mirror X">⇋</button>
+                <button class="icon-btn" data-action="undo" title="Undo">↩</button>
+              </div>
+              <div class="muted" id="texture-info">64 × 64 · RGBA</div>
+            </div>
+          </div>
+
+          <!-- ai -->
+          <div class="tab-page hidden" data-page="ai">
+            <div class="panel-section">
+              <h4>Agent Toolbox</h4>
+              <p class="muted mb8">Every editor capability is a named tool (<span class="mono">area_object_action</span>).
+                The autopilot plans, acts and journals — same surface as <span class="mono">POST /api/tools/:id</span>.</p>
+              <div class="field-row">
+                <input id="ai-task" type="text" placeholder='Task: e.g. "generate knight skin"' />
+              </div>
+              <div class="tool-row">
+                <button class="btn primary small" data-action="ai-run">▶ Run task</button>
+                <button class="btn small" data-action="ai-fix-symmetry">Fix symmetry</button>
+                <button class="btn small" data-action="ai-lint">Lint skin</button>
+              </div>
+            </div>
+            <div class="panel-section">
+              <h4>Quick crafts</h4>
+              <div class="chip-row" id="ai-chips">
+                <div class="chip" data-task="generate zombie skin">🧟 zombie</div>
+                <div class="chip" data-task="generate knight skin">🛡 knight</div>
+                <div class="chip" data-task="generate robot skin">🤖 robot</div>
+                <div class="chip" data-task="generate ninja skin">🥷 ninja</div>
+                <div class="chip" data-task="generate mage skin">🧙 mage</div>
+                <div class="chip" data-task="generate neon skin">💜 neon</div>
+                <div class="chip" data-task="mirror texture">⇋ mirror</div>
+                <div class="chip" data-task="extract palette">🎨 palette</div>
+              </div>
+            </div>
+            <div class="panel-section">
+              <h4>Journal (evidence)</h4>
+              <div class="journal" id="ai-journal"><span class="t">agent ready — engine </span><span class="ai">js</span><span class="t">, tools registered.</span></div>
+            </div>
+          </div>
+
+          <!-- plugins -->
+          <div class="tab-page hidden" data-page="plugins">
+            <div class="panel-section">
+              <h4>CDI Plugins</h4>
+              <p class="muted mb8">Plugins receive injected services (state, viewport, texture, tools, bus)
+                through the CDI container. Toggle them live.</p>
+              <div id="plugin-list"></div>
+            </div>
+            <div class="panel-section">
+              <h4>Write your own</h4>
+              <p class="muted">Drop a module in <span class="mono">app/js/plugins/</span> that calls
+                <span class="mono">definePlugin({...})</span> — see docs/PLUGIN_API.md.</p>
+            </div>
+          </div>
+
+          <!-- settings -->
+          <div class="tab-page hidden" data-page="settings">
+            <div class="panel-section">
+              <h4>Theme</h4>
+              <div class="field-row"><label>Preset</label>
+                <select id="set-theme">
+                  <option value="dark">Dark (Blockbench)</option>
+                  <option value="light">Light</option>
+                  <option value="contrast">Contrast</option>
+                </select>
+              </div>
+              <div class="field-row"><label>Accent</label><input type="color" id="set-accent" value="#3e90ff" /></div>
+              <div class="field-row"><label>Viewport bg</label><input type="color" id="set-bg" value="#14171b" /></div>
+              <button class="btn small" data-action="theme-export">Export .sktheme</button>
+              <button class="btn small" data-action="theme-import">Import</button>
+            </div>
+            <div class="panel-section">
+              <h4>Keymap</h4>
+              <div class="field-row"><label>Preset</label>
+                <select id="set-keymap">
+                  <option value="default">Default (Trackpad/Mouse)</option>
+                  <option value="blender">Blender-like</option>
+                  <option value="minimal">Minimal</option>
+                </select>
+              </div>
+              <button class="btn small" data-action="shortcuts">View shortcuts</button>
+            </div>
+            <div class="panel-section">
+              <h4>Language</h4>
+              <div class="field-row"><label>UI</label>
+                <select id="set-language"><option value="en">English</option><option value="it">Italiano</option></select>
+              </div>
+            </div>
+            <div class="panel-section">
+              <h4>Engine</h4>
+              <table class="kv">
+                <tr><td>Core engine</td><td id="set-engine">js</td></tr>
+                <tr><td>API version</td><td id="set-api">1</td></tr>
+                <tr><td>Tools</td><td id="set-tools">–</td></tr>
+              </table>
+              <button class="btn small mt8" data-action="engine-refresh">Re-probe Rust engine</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer id="statusbar">
+      <span id="status-msg">Ready.</span>
+      <span>cursor <b id="status-cursor">–, –</b></span>
+      <span>zoom <b id="status-zoom">100%</b></span>
+      <span>fps <b id="status-fps">–</b></span>
+      <div class="spacer"></div>
+      <span class="engine-badge js" id="engine-badge">engine: js</span>
+      <span><b>127.0.0.1:8000</b></span>
+    </footer>
+  </div>
+
+  <div id="dialog-root">
+    <div class="dialog-backdrop"></div>
+    <div class="dialog" id="dialog-box"></div>
+  </div>
+  <div id="toast-root"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

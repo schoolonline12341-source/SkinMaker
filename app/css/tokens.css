@@ -1,0 +1,86 @@
+/*
+ * SkinMaker theme tokens.
+ *
+ * Token NAMES follow the Blockbench theme contract (`--color-*`) so any
+ * Blockbench .bbtheme values map 1:1 — the app is a clean-room recreation
+ * of the Blockbench skin: same token vocabulary, original implementation.
+ * Source of default values: web.blockbench.net dark theme (factual color data).
+ */
+
+:root {
+  --color-ui: #1e2127;
+  --color-back: #181b1f;
+  --color-dark: #101316;
+  --color-border: #101316;
+  --color-selected: #3b3e49;
+  --color-elevated: #272a31;
+  --color-button: #33383f;
+  --color-bright_ui: #f4f3ff;
+  --color-accent: #3e90ff;
+  --color-frame: #0f1012;
+  --color-text: #cacad4;
+  --color-light: #f4f3ff;
+  --color-accent_text: #000006;
+  --color-bright_ui_text: #000006;
+  --color-subtle_text: #848891;
+  --color-grid: #30333d;
+  --color-wireframe: #576f82;
+  --color-checkerboard: #14171b;
+
+  /* app-extended tokens (ours) */
+  --font-ui: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --shadow-1: 0 2px 10px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 8px 30px rgba(0, 0, 0, 0.5);
+  --panel-width: 264px;
+  --toolbar-w: 46px;
+  --topbar-h: 36px;
+  --statusbar-h: 26px;
+  --transition: 120ms ease;
+}
+
+[data-theme="light"] {
+  --color-ui: #f0f0f2;
+  --color-back: #ffffff;
+  --color-dark: #d8d8dc;
+  --color-border: #c4c4c9;
+  --color-selected: #c9d8f0;
+  --color-elevated: #ffffff;
+  --color-button: #e2e2e6;
+  --color-bright_ui: #ffffff;
+  --color-accent: #2b6cd4;
+  --color-frame: #b8b8bd;
+  --color-text: #24262b;
+  --color-light: #ffffff;
+  --color-accent_text: #ffffff;
+  --color-bright_ui_text: #24262b;
+  --color-subtle_text: #6a6d75;
+  --color-grid: #d0d2d8;
+  --color-wireframe: #8aa0b8;
+  --color-checkerboard: #e6e6ea;
+  --shadow-1: 0 2px 10px rgba(0, 0, 0, 0.12);
+  --shadow-2: 0 8px 30px rgba(0, 0, 0, 0.18);
+}
+
+[data-theme="contrast"] {
+  --color-ui: #000000;
+  --color-back: #000000;
+  --color-dark: #000000;
+  --color-border: #ffffff;
+  --color-selected: #553300;
+  --color-elevated: #000000;
+  --color-button: #222222;
+  --color-bright_ui: #ffee00;
+  --color-accent: #ffee00;
+  --color-frame: #ffffff;
+  --color-text: #ffffff;
+  --color-light: #ffee00;
+  --color-accent_text: #000000;
+  --color-bright_ui_text: #000000;
+  --color-subtle_text: #cccccc;
+  --color-grid: #555555;
+  --color-wireframe: #00ffff;
+  --color-checkerboard: #111111;
+}
