@@ -48,7 +48,8 @@
     <div class="start-column" style="margin-top: 170px;">
       <h2>New</h2>
       <div class="new-grid">
-        <div class="new-card" data-new="minecraft_skin"><div class="ic">🧍</div><div><b>Minecraft Skin</b><small>64×64 · standard rig · ready for the game</small></div></div>
+        <div class="new-card" data-new="minecraft_skin"><div class="ic">🧍</div><div><b>Minecraft Skin</b><small>64×64 · wide (Steve) rig · ready for the game</small></div></div>
+        <div class="new-card" data-new="minecraft_skin_slim"><div class="ic">💪</div><div><b>Minecraft Skin (Slim)</b><small>64×64 · slim (Alex) 3px arms · Java &amp; Bedrock</small></div></div>
         <div class="new-card" data-new="generic_model"><div class="ic">🧊</div><div><b>Generic Model</b><small>Free cuboid model on an empty texture</small></div></div>
         <div class="new-card" data-new="preset"><div class="ic">🎨</div><div><b>Generated Preset</b><small>Let the procedural engine craft a character</small></div></div>
       </div>
@@ -317,6 +318,8 @@
                 <div class="chip" data-task="generate ninja skin">🥷 ninja</div>
                 <div class="chip" data-task="generate mage skin">🧙 mage</div>
                 <div class="chip" data-task="generate neon skin">💜 neon</div>
+                <div class="chip" data-task="make arms slim">💪 slim arms</div>
+                <div class="chip" data-task="make arms wide">↔ wide arms</div>
                 <div class="chip" data-task="mirror texture">⇋ mirror</div>
                 <div class="chip" data-task="extract palette">🎨 palette</div>
               </div>
@@ -344,6 +347,16 @@
 
           <!-- settings -->
           <div class="tab-page hidden" data-page="settings">
+            <div class="panel-section">
+              <h4>Project</h4>
+              <div class="field-row"><label>Arm type</label>
+                <select id="set-arms">
+                  <option value="wide">Wide (Steve, 4px)</option>
+                  <option value="slim">Slim (Alex, 3px)</option>
+                </select>
+              </div>
+              <p class="muted">Converts the rig live — inner arm face stays flush with the body, UVs re-derive from the standard layout.</p>
+            </div>
             <div class="panel-section">
               <h4>Theme</h4>
               <div class="field-row"><label>Preset</label>

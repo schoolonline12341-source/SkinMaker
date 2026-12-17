@@ -128,4 +128,51 @@ test('makeProject(128): square texture + scaled rig + valid project', () => {
   assert.equal(core.validateProject({ ...p, texture: { width: 128, height: 128, data: null } }).ok, true);
 });
 
+test('mcFaceRects slim (Alex) arms match the format spec', () => {
+  const r = core.mcFaceRects('rightArm', 1, 'slim');
+  assert.deepEqual(r.front, { x: 44, y: 20, w: 3, h: 12 });
+  assert.deepEqual(r.back, { x: 51, y: 20, w: 3, h: 12 });
+  assert.deepEqual(r.right, { x: 40, y: 20, w: 4, h: 12 });
+  assert.deepEqual(r.left, { x: 47, y: 20, w: 4, h: 12 });
+  assert.deepEqual(r.up, { x: 44, y: 16, w: 3, h: 4 });
+  assert.deepEqual(r.down, { x: 47, y: 16, w: 3, h: 4 });
+  const wide = core.mcFaceRects('rightArm', 1, 'wide');
+  assert.deepEqual(wide.front, { x: 44, y: 20, w: 4, h: 12 });
+});
+
+test('defaultRig slim: 3px arms, outer face pulls in, legs untouched', () => {
+  const rig = core.defaultRig(1, 'slim');
+  const ra = rig.find((e) => e.id === 'rightArm');
+  assert.deepEqual(ra.from, [4, 12, -2]);
+  assert.deepEqual(ra.to, [7, 24, 2]);
+  const la = rig.find((e) => e.id === 'leftArm');
+  assert.deepEqual(la.from, [-7, 12, -2]);
+  assert.deepEqual(la.to, [-4, 24, 2]);
+  assert.deepEqual(ra.uv.front, { x: 44, y: 20, w: 3, h: 12 });
+  const leg = rig.find((e) => e.id === 'rightLeg');
+  assert.deepEqual(leg.from, [-2, 0, -2]);
+  assert.deepEqual(leg.to, [2, 12, 2]);
+});
+
+test('applyArmVariant: wide ↔ slim conversion is lossless geometry-wise', () => {
+  const wide = core.defaultRig(1, 'wide');
+  const slim = core.applyArmVariant(JSON.parse(JSON.stringify(wide)), 'slim', 1);
+  const ra = slim.find((e) => e.id === 'rightArm');
+  assert.equal(ra.to[0], 7);
+  assert.equal(ra.uv.front.w, 3);
+  const back = core.applyArmVariant(JSON.parse(JSON.stringify(slim)), 'wide', 1);
+  const ra2 = back.find((e) => e.id === 'rightArm');
+  assert.equal(ra2.to[0], 8);
+  assert.equal(ra2.uv.front.w, 4);
+  assert.deepEqual(ra2.from, [4, 12, -2], 'inner face stays flush with the body');
+});
+
+test('generatePresetTexture arms option paints the matching layout', () => {
+  const wide = core.generatePresetTexture('steve', 1, 64, 64, { arms: 'wide' });
+  const slim = core.generatePresetTexture('steve', 1, 64, 64, { arms: 'slim' });
+  assert.equal(core.getPixel(wide, 64, 55, 20)[3], 255, 'wide paints x=55 (4px arm back)');
+  assert.equal(core.getPixel(slim, 64, 55, 20)[3], 0, 'slim leaves x=55 empty (3px arm back)');
+  assert.equal(core.getPixel(slim, 64, 44, 20)[3], 255, 'slim arm front painted');
+});
+
 console.log(`\n${passed} tests passed`);

@@ -66,11 +66,20 @@ export class Agent {
       },
       texture_generate: async (a) => {
         this.state.snapshot('agent generate');
-        const buf = core.generatePresetTexture(a.preset, a.seed ?? Math.floor(Math.random() * 1e6), this.state.texW, this.state.texH);
+        const buf = core.generatePresetTexture(a.preset, a.seed ?? Math.floor(Math.random() * 1e6), this.state.texW, this.state.texH, { arms: a.arms === 'slim' ? 'slim' : 'wide' });
         this.state.texture = buf;
         this.bus.emit('texture:changed', buf);
         this.textureEditor.renderPalette();
         return { preset: a.preset, seed: a.seed };
+      },
+      skin_rig_set_arms: async (a) => {
+        const s = this.state;
+        const arms = a.arms === 'slim' ? 'slim' : 'wide';
+        s.snapshot('set arms');
+        s.project.arms = arms;
+        core.applyArmVariant(s.project.elements, arms, s.texW / 64);
+        this.bus.emit('elements:changed', s.project.elements);
+        return { arms };
       },
       texture_mirror_apply: async (a) => {
         this.state.snapshot('agent mirror');
@@ -133,15 +142,32 @@ export class Agent {
   planTask(task) {
     const t = task.toLowerCase().trim();
     const steps = [];
+    const wantsSlim = /\b(slim|alex)\b/.test(t);
+    const wantsWide = /\bwide\b/.test(t);
 
     const gen = t.match(/(?:generate|create|make|craft)\s+(?:a\s+|an\s+)?([a-z-]+)\s*(?:skin|character)?(?:\s+seed\s*(\d+))?/);
     if (gen && (core.PRESETS.includes(gen[1]) || gen[1] === 'random')) {
       const preset = gen[1] === 'random'
         ? core.PRESETS[Math.floor(Math.random() * core.PRESETS.length)]
         : gen[1];
-      steps.push({ tool: 'texture_generate', args: { preset, seed: gen[2] ? Number(gen[2]) : Math.floor(Math.random() * 99999) } });
+      steps.push({
+        tool: 'texture_generate',
+        args: {
+          preset,
+          seed: gen[2] ? Number(gen[2]) : Math.floor(Math.random() * 99999),
+          arms: wantsSlim ? 'slim' : 'wide',
+        },
+      });
       steps.push({ tool: 'skin_lint', args: {} });
-      return { intent: `generate ${preset}`, steps };
+      return { intent: `generate ${preset} (${wantsSlim ? 'slim' : 'wide'} arms)`, steps };
+    }
+    if (wantsSlim) {
+      steps.push({ tool: 'skin_rig_set_arms', args: { arms: 'slim' } });
+      return { intent: 'switch to slim (Alex) arms', steps };
+    }
+    if (wantsWide) {
+      steps.push({ tool: 'skin_rig_set_arms', args: { arms: 'wide' } });
+      return { intent: 'switch to wide (Steve) arms', steps };
     }
     if (/fix symmetry/.test(t)) {
       steps.push({ tool: 'skin_symmetry_fix', args: {} });

@@ -59,6 +59,14 @@ Standard 64×64 layout: cuboid unwrap cross (`unwrapBox`), rig parts at their
 conventional texture origins (`MC_SKIN_LAYOUT` in `shared/core.mjs`).
 These coordinates are the published Minecraft skin format, not Blockbench IP.
 
+### E4 — slim (Alex) arm variant (from the open-source tree's skin templates)
+`js/formats/minecraft/skin.ts` "Player - Slim" template shows factual
+parameters: arm cube size **[3, 12, 4]** (vs wide **[4, 12, 4]**), same UV
+origins (right `[40,16]`, left `[32,48]`, layers `[40,32]`/`[48,48]`),
+inner face flush with the body, outer face pulled in 1 unit, pivots at ±5
+unchanged, legs unchanged. Implemented in `mcFaceRects(part, scale, arms)` /
+`defaultRig(scale, arms)` / `applyArmVariant` — facts only, original code.
+
 ## What was deliberately NOT copied
 - No JavaScript/TypeScript source from the Blockbench tree (GPL-3.0) is present
   in this repository — algorithms are independently implemented and tested

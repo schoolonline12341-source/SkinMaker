@@ -261,11 +261,17 @@ export const MC_SKIN_LAYOUT = {
   leftPants:   { size: [4, 12, 4],  uv: [0, 48] },
 };
 
-/** Face rects for one named part of the standard layout. */
-export function mcFaceRects(part, scale = 1) {
+/** Parts whose width depends on the arm variant (Steve wide 4px / Alex slim 3px). */
+export const ARM_PARTS = ['rightArm', 'leftArm', 'rightSleeve', 'leftSleeve'];
+
+/** Face rects for one named part of the standard layout.
+ *  `arms`: 'wide' (Steve/classic, 4px) or 'slim' (Alex, 3px) — Minecraft & Bedrock. */
+export function mcFaceRects(part, scale = 1, arms = 'wide') {
   const p = MC_SKIN_LAYOUT[part];
   if (!p) throw new Error('unknown skin part: ' + part);
-  return unwrapBox(p.uv[0] * scale, p.uv[1] * scale, p.size[0] * scale, p.size[1] * scale, p.size[2] * scale);
+  const slim = arms === 'slim' && ARM_PARTS.includes(part);
+  const w = slim ? 3 : p.size[0];
+  return unwrapBox(p.uv[0] * scale, p.uv[1] * scale, w * scale, p.size[1] * scale, p.size[2] * scale);
 }
 
 /** Nearest-neighbor rescale of a texture (blocky — Minecraft-style HD). */
@@ -298,16 +304,36 @@ export function scaleUVRects(uv, factor) {
  * Default Steve-rig element list (positions in model units, origin at body center).
  * `uv` maps face name → rect; `part` links back to the standard layout.
  */
-export function defaultRig(scale = 1) {
+export function defaultRig(scale = 1, arms = 'wide') {
+  const armW = arms === 'slim' ? 3 : 4;
+  const rOuter = 4 + armW, lOuter = -(4 + armW);
   return [
-    { id: 'head', name: 'Head', part: 'head', origin: [0, 24, 0], from: [-4, 24, -4], to: [4, 32, 4], rotation: [0, 0, 0], uv: mcFaceRects('head', scale), overlay: false },
-    { id: 'hat', name: 'Hat', part: 'hat', origin: [0, 24, 0], from: [-4.25, 23.75, -4.25], to: [4.25, 32.25, 4.25], rotation: [0, 0, 0], uv: mcFaceRects('hat', scale), overlay: true, hidden: false },
-    { id: 'body', name: 'Body', part: 'body', origin: [0, 24, 0], from: [-4, 12, -2], to: [4, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('body', scale), overlay: false },
-    { id: 'rightArm', name: 'Right Arm', part: 'rightArm', origin: [5, 22, 0], from: [4, 12, -2], to: [8, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('rightArm', scale), overlay: false },
-    { id: 'leftArm', name: 'Left Arm', part: 'leftArm', origin: [-5, 22, 0], from: [-8, 12, -2], to: [-4, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('leftArm', scale), overlay: false },
-    { id: 'rightLeg', name: 'Right Leg', part: 'rightLeg', origin: [1.9, 12, 0], from: [-2, 0, -2], to: [2, 12, 2], rotation: [0, 0, 0], uv: mcFaceRects('rightLeg', scale), overlay: false },
-    { id: 'leftLeg', name: 'Left Leg', part: 'leftLeg', origin: [-1.9, 12, 0], from: [-2, 0, -2], to: [2, 12, 2], rotation: [0, 0, 0], uv: mcFaceRects('leftLeg', scale), overlay: false },
+    { id: 'head', name: 'Head', part: 'head', origin: [0, 24, 0], from: [-4, 24, -4], to: [4, 32, 4], rotation: [0, 0, 0], uv: mcFaceRects('head', scale, arms), overlay: false },
+    { id: 'hat', name: 'Hat', part: 'hat', origin: [0, 24, 0], from: [-4.25, 23.75, -4.25], to: [4.25, 32.25, 4.25], rotation: [0, 0, 0], uv: mcFaceRects('hat', scale, arms), overlay: true, hidden: false },
+    { id: 'body', name: 'Body', part: 'body', origin: [0, 24, 0], from: [-4, 12, -2], to: [4, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('body', scale, arms), overlay: false },
+    { id: 'rightArm', name: 'Right Arm', part: 'rightArm', origin: [5, 22, 0], from: [4, 12, -2], to: [rOuter, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('rightArm', scale, arms), overlay: false },
+    { id: 'leftArm', name: 'Left Arm', part: 'leftArm', origin: [-5, 22, 0], from: [lOuter, 12, -2], to: [-4, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('leftArm', scale, arms), overlay: false },
+    { id: 'rightLeg', name: 'Right Leg', part: 'rightLeg', origin: [1.9, 12, 0], from: [-2, 0, -2], to: [2, 12, 2], rotation: [0, 0, 0], uv: mcFaceRects('rightLeg', scale, arms), overlay: false },
+    { id: 'leftLeg', name: 'Left Leg', part: 'leftLeg', origin: [-1.9, 12, 0], from: [-2, 0, -2], to: [2, 12, 2], rotation: [0, 0, 0], uv: mcFaceRects('leftLeg', scale, arms), overlay: false },
   ];
+}
+
+/**
+ * Convert the arm elements of a rig between wide (Steve) and slim (Alex).
+ * Per the Minecraft format: the inner face stays flush with the body, the
+ * outer face pulls in 1 unit, pivots and legs are unchanged. UV rects are
+ * re-derived at the same layout origins. Mutates and returns `elements`.
+ */
+export function applyArmVariant(elements, arms, scale = 1) {
+  for (const el of elements) {
+    if (!el.part || !ARM_PARTS.includes(el.part)) continue;
+    const isRight = el.from[0] >= 0;
+    const armW = arms === 'slim' ? 3 : 4;
+    if (isRight) el.to[0] = 4 + armW;
+    else el.from[0] = -(4 + armW);
+    el.uv = mcFaceRects(el.part, scale, arms);
+  }
+  return elements;
 }
 
 /**
@@ -365,6 +391,7 @@ export function validateProject(project) {
   const errors = [];
   if (!project || typeof project !== 'object') return { ok: false, errors: ['project is not an object'] };
   if (!project.format) errors.push('missing format');
+  if (project.arms !== undefined && !['wide', 'slim'].includes(project.arms)) errors.push('arms must be wide or slim');
   if (!Array.isArray(project.elements)) errors.push('elements must be an array');
   else {
     const ids = new Set();
@@ -412,7 +439,7 @@ const PRESET_PALETTES = {
   neon:       { skin: '#2b2b33', shirt: '#18e0c8', pants: '#26262e', shoes: '#0f0f14', hair: '#ff2e88', eyes: '#21f0ff', accent: '#ff2e88' },
 };
 
-function fillSkinBase(buf, w, h, layout, colors) {
+function fillSkinBase(buf, w, h, layout, colors, arms = 'wide') {
   const parts = {
     head: colors.skin, hat: colors.hair,
     body: colors.shirt, jacket: shadeHex(colors.shirt, -0.12),
@@ -422,7 +449,7 @@ function fillSkinBase(buf, w, h, layout, colors) {
     rightPants: shadeHex(colors.pants, -0.15), leftPants: shadeHex(colors.pants, -0.15),
   };
   for (const part of Object.keys(layout)) {
-    const rects = mcFaceRects(part);
+    const rects = mcFaceRects(part, 1, arms);
     const c = hexToRgb(parts[part] || colors.shirt);
     for (const r of Object.values(rects)) fillRect(buf, w, h, r.x, r.y, r.w, r.h, c);
   }
@@ -446,21 +473,21 @@ function paintFaceDetail(buf, w, h, part, face, colorHex, rect) {
  * Deterministic for a given (preset, seed). Painted on the 64 layout, then
  * nearest-scaled for 128×128 (Bedrock-HD) or other square sizes.
  */
-export function generatePresetTexture(preset, seed = 1, w = 64, h = 64) {
-  const base = generateBase64(preset, seed);
+export function generatePresetTexture(preset, seed = 1, w = 64, h = 64, opts = {}) {
+  const base = generateBase64(preset, seed, opts.arms || 'wide');
   return w === 64 && h === 64 ? base : scaleTexture(base, 64, 64, w, h);
 }
 
-function generateBase64(preset, seed = 1) {
+function generateBase64(preset, seed = 1, arms = 'wide') {
   const w = 64, h = 64;
   const colors = PRESET_PALETTES[preset] || PRESET_PALETTES.steve;
   const buf = createTexture(w, h, [0, 0, 0, 0]);
   const rand = mulberry32(seed);
-  fillSkinBase(buf, w, h, MC_SKIN_LAYOUT, colors);
+  fillSkinBase(buf, w, h, MC_SKIN_LAYOUT, colors, arms);
 
   // Shoes (bottom strip of legs + leg bottoms)
   for (const leg of ['rightLeg', 'leftLeg']) {
-    const r = mcFaceRects(leg);
+    const r = mcFaceRects(leg, 1, arms);
     fillRect(buf, w, h, r.front.x, r.front.y + r.front.h - 2, r.front.w, 2, hexToRgb(colors.shoes));
     fillRect(buf, w, h, r.back.x, r.back.y + r.back.h - 2, r.back.w, 2, hexToRgb(colors.shoes));
     fillRect(buf, w, h, r.right.x, r.right.y + r.right.h - 2, r.right.w, 2, hexToRgb(colors.shoes));
@@ -470,7 +497,7 @@ function generateBase64(preset, seed = 1) {
   }
 
   // Face: eyes on head front, brow, mouth
-  const head = mcFaceRects('head');
+  const head = mcFaceRects('head', 1, arms);
   const eyeY = head.front.y + 3;
   const eye = hexToRgb(colors.eyes);
   const white = hexToRgb('#f2f2f2');
@@ -483,7 +510,7 @@ function generateBase64(preset, seed = 1) {
   fillRect(buf, w, h, head.back.x, head.back.y, 8, 3, hexToRgb(colors.hair));
 
   // Shirt detail: collar + accent stripe + shading noise
-  const body = mcFaceRects('body');
+  const body = mcFaceRects('body', 1, arms);
   fillRect(buf, w, h, body.front.x + 2, body.front.y, 4, 1, hexToRgb(shadeHex(colors.skin, -0.1)));
   fillRect(buf, w, h, body.front.x + 3, body.front.y + 4, 2, 6, hexToRgb(colors.accent));
   fillRect(buf, w, h, body.right.x, body.right.y, body.right.w, body.right.h, hexToRgb(shadeHex(colors.shirt, -0.08)));
@@ -491,7 +518,7 @@ function generateBase64(preset, seed = 1) {
 
   // Arms: hands (skin) at the bottom
   for (const arm of ['rightArm', 'leftArm']) {
-    const r = mcFaceRects(arm);
+    const r = mcFaceRects(arm, 1, arms);
     for (const face of ['front', 'back', 'right', 'left']) {
       const f = r[face];
       fillRect(buf, w, h, f.x, f.y + f.h - 3, f.w, 3, hexToRgb(colors.skin));
@@ -518,7 +545,7 @@ function generateBase64(preset, seed = 1) {
   if (preset === 'knight') {
     fillRect(buf, w, h, head.front.x, head.front.y, 8, 2, hexToRgb(colors.accent)); // visor edge
     for (const part of ['rightArm', 'leftArm']) {
-      const r = mcFaceRects(part);
+      const r = mcFaceRects(part, 1, arms);
       fillRect(buf, w, h, r.front.x, r.front.y, r.front.w, 2, hexToRgb(colors.accent));
     }
   } else if (preset === 'robot' || preset === 'robot-gold') {
@@ -555,8 +582,9 @@ export function makeProject(opts = {}) {
   return {
     format: opts.format || 'minecraft_skin',
     name: opts.name || 'Untitled',
+    arms: opts.arms === 'slim' ? 'slim' : 'wide',
     texture: { width, height: opts.height || width, data: null },
-    elements: defaultRig(width / 64),
+    elements: defaultRig(width / 64, opts.arms === 'slim' ? 'slim' : 'wide'),
     meta: { created: Date.now(), generator: 'SkinMaker' },
   };
 }

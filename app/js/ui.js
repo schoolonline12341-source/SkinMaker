@@ -304,6 +304,18 @@ export class UI {
   /* ---------------- settings ---------------- */
 
   bindSettings() {
+    const armsSel = document.getElementById('set-arms');
+    if (armsSel) {
+      armsSel.value = this.state.project?.arms || 'wide';
+      armsSel.addEventListener('change', (e) => {
+        const s = this.state;
+        s.snapshot('set arms');
+        s.project.arms = e.target.value;
+        core.applyArmVariant(s.project.elements, e.target.value, s.texW / 64);
+        this.bus.emit('elements:changed', s.project.elements);
+        this.toast(`Arms: ${e.target.value === 'slim' ? 'Slim (Alex, 3px)' : 'Wide (Steve, 4px)'}`);
+      });
+    }
     const themeSel = document.getElementById('set-theme');
     if (themeSel) {
       themeSel.value = this.theme.current === 'custom' ? 'dark' : this.theme.current;
@@ -366,7 +378,8 @@ export class UI {
           this.dispatch('generate-preset');
           return;
         }
-        this.state.newProject(kind === 'generic_model' ? 'generic_model' : 'minecraft_skin');
+        const slim = kind === 'minecraft_skin_slim';
+        this.state.newProject(kind === 'generic_model' ? 'generic_model' : 'minecraft_skin', slim ? { arms: 'slim' } : {});
         if (kind === 'generic_model') {
           this.state.texture = core.createTexture(64, 64, [0, 0, 0, 0]);
           this.state.project.elements = [{
@@ -398,6 +411,10 @@ export class UI {
       this.syncProperties();
     });
     this.bus.on('plugins:changed', () => this.renderPlugins());
+    this.bus.on('project:loaded', () => {
+      const armsSel = document.getElementById('set-arms');
+      if (armsSel) armsSel.value = this.state.project?.arms || 'wide';
+    });
     this.bus.on('viewport:fps', (fps) => {
       document.getElementById('status-fps').textContent = fps;
     });

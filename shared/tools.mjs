@@ -139,12 +139,13 @@ defineTool({
 defineTool({
   id: 'skin_preset_generate', title: 'Generate preset skin', area: 'skin', scope: 'core',
   description: 'Procedurally generate a character skin texture from a preset story + seed.',
-  input: { preset: core.PRESETS.join('|'), seed: 'number', width: 'number', height: 'number' },
+  input: { preset: core.PRESETS.join('|'), seed: 'number', width: 'number', height: 'number', arms: "'wide'|'slim' (Steve 4px / Alex 3px)" },
   run: async (a) => {
     const { w, h } = presetSize(a);
     const seed = Number.isFinite(Number(a.seed)) ? Number(a.seed) : 1;
-    const buf = core.generatePresetTexture(a.preset || 'steve', seed, w, h);
-    return { preset: a.preset || 'steve', seed, data: encodeB64(buf), width: w, height: h };
+    const arms = a.arms === 'slim' ? 'slim' : 'wide';
+    const buf = core.generatePresetTexture(a.preset || 'steve', seed, w, h, { arms });
+    return { preset: a.preset || 'steve', seed, arms, data: encodeB64(buf), width: w, height: h };
   },
 });
 

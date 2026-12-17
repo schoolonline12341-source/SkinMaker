@@ -373,8 +373,14 @@ pub fn scale_texture(buf: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> 
 /// Generate a character skin texture procedurally (deterministic per preset+seed).
 /// Behavioral parity with `generatePresetTexture` in core.mjs — painted on the
 /// 64 layout, then nearest-scaled for 128x128 (Bedrock-HD) or other squares.
+/// Arms are the wide (Steve, 4px) variant; see `generate_preset_texture_with`.
 pub fn generate_preset_texture(preset: &str, seed: u64, w: usize, h: usize) -> Vec<u8> {
-    let base = generate_base_64(preset, seed);
+    generate_preset_texture_with(preset, seed, w, h, false)
+}
+
+/// As `generate_preset_texture`, with `slim` selecting the Alex 3px-arm layout.
+pub fn generate_preset_texture_with(preset: &str, seed: u64, w: usize, h: usize, slim: bool) -> Vec<u8> {
+    let base = generate_base_64(preset, seed, slim);
     if w == 64 && h == 64 {
         base
     } else {
@@ -382,8 +388,10 @@ pub fn generate_preset_texture(preset: &str, seed: u64, w: usize, h: usize) -> V
     }
 }
 
-fn generate_base_64(preset: &str, seed: u64) -> Vec<u8> {
+fn generate_base_64(preset: &str, seed: u64, slim: bool) -> Vec<u8> {
     let (w, h) = (64usize, 64usize);
+    let arm_w: u32 = if slim { 3 } else { 4 };
+    let is_arm = |part: &str| matches!(part, "rightArm" | "leftArm" | "rightSleeve" | "leftSleeve");
     let pal = preset_palette(preset);
     let (skin, shirt, pants, shoes, hair, _eyes, accent) = (
         hex_to_rgb(pal.skin), hex_to_rgb(pal.shirt), hex_to_rgb(pal.pants),
@@ -394,6 +402,7 @@ fn generate_base_64(preset: &str, seed: u64) -> Vec<u8> {
 
     // Base fills per part
     for (part, u, v, pw, ph, pd) in MC_LAYOUT {
+        let pw_eff = if slim && is_arm(part) { arm_w } else { *pw };
         let part_color = match *part {
             "head" | "rightArm" | "leftArm" => {
                 if *part == "head" { skin } else { shirt }
@@ -404,7 +413,7 @@ fn generate_base_64(preset: &str, seed: u64) -> Vec<u8> {
             "jacket" => shade(shirt, -0.12),
             _ => shirt,
         };
-        let uv = unwrap_box(*u, *v, *pw, *ph, *pd);
+        let uv = unwrap_box(*u, *v, pw_eff, *ph, *pd);
         for r in [uv.up, uv.down, uv.right, uv.front, uv.left, uv.back] {
             fill_rect(&mut buf, w, h, r.x as i64, r.y as i64, r.w as i64, r.h as i64, part_color);
         }
@@ -437,7 +446,7 @@ fn generate_base_64(preset: &str, seed: u64) -> Vec<u8> {
 
     // Hands at arm ends
     for (u, v) in [(40u32, 16u32), (32, 48)] {
-        let uv = unwrap_box(u, v, 4, 12, 4);
+        let uv = unwrap_box(u, v, arm_w, 12, 4);
         for r in [uv.front, uv.back, uv.right, uv.left] {
             fill_rect(&mut buf, w, h, r.x as i64, (r.y + r.h - 3) as i64, r.w as i64, 3, skin);
         }
@@ -579,5 +588,14 @@ mod tests {
         let buf = generate_preset_texture("steve", 1, 128, 128);
         assert_eq!(buf.len(), 128 * 128 * 4);
         assert_eq!(get_pixel(&buf, 128, 16, 16)[3], 255); // scaled head-front origin
+    }
+
+    #[test]
+    fn generate_slim_arms_layout() {
+        let wide = generate_preset_texture("steve", 1, 64, 64);
+        let slim = generate_preset_texture_with("steve", 1, 64, 64, true);
+        assert_eq!(get_pixel(&wide, 64, 55, 20)[3], 255); // 4px arm back paints x=55
+        assert_eq!(get_pixel(&slim, 64, 55, 20)[3], 0); // 3px arm leaves x=55 empty
+        assert_eq!(get_pixel(&slim, 64, 44, 20)[3], 255); // slim arm front painted
     }
 }
