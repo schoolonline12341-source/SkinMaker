@@ -237,13 +237,20 @@ export class UI {
     });
     document.getElementById('texture-size')?.addEventListener('change', async (e) => {
       const size = Number(e.target.value);
-      const ok = await this.confirm('Resize texture', `Resize the texture to ${size}×${size}? Content is not rescaled.`);
+      const s = this.state;
+      if (size === s.texW) return;
+      const ok = await this.confirm('Resize texture', `Resize the texture to ${size}×${size}? Artwork and UVs are rescaled to match (Bedrock-HD safe).`);
       if (!ok) return;
-      this.state.snapshot('resize texture');
-      this.state.project.texture.width = size;
-      this.state.project.texture.height = size;
-      this.state.texture = core.createTexture(size, size, [0, 0, 0, 0]);
-      this.bus.emit('texture:changed', this.state.texture);
+      s.snapshot('resize texture');
+      const factor = size / s.texW;
+      s.texture = core.scaleTexture(s.texture, s.texW, s.texH, size, size);
+      for (const el of s.project.elements) el.uv = core.scaleUVRects(el.uv, factor);
+      s.project.texture.width = size;
+      s.project.texture.height = size;
+      this.bus.emit('texture:changed', s.texture);
+      this.bus.emit('elements:changed', s.project.elements);
+      this.textureEditor.renderPalette();
+      this.toast(`Texture is now ${size}×${size}.`);
     });
     this.bus.on('paint:color', (hex) => {
       const input = document.getElementById('paint-color');

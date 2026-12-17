@@ -31,6 +31,7 @@ npm run rust         # cargo test + release build (needs rustup, no crates.io)
 |---|---|
 | **UI** | Blockbench-style start screen (Quick Setup: keymap / language / theme), editor with menu bar, tool rail, outliner, 3D viewport, tabbed right panel, status bar |
 | **Modeling** | standard Minecraft rig (head/hat/body/arms/legs), add / duplicate / delete / rename cubes, per-element position · size · rotation, visibility, fake-AO shading |
+| **Resolutions** | **32×32 · 64×64 · 128×128 (Bedrock-HD)** · 64×32 legacy import — resize rescales artwork + UVs, presets generate natively at 128 with the ×2 layout |
 | **Texturing** | pixel paint (pencil, eraser, flood fill, eyedropper), brush size, mirror-X painting, palette auto-extract, quantize, PNG import/export |
 | **3D paint** | paint directly on the model — raycast → UV → pixel |
 | **UV** | Minecraft-cross unwrap per cuboid, per-face UV fields, auto-UV shelf packing around the standard layout |

@@ -81,4 +81,51 @@ test('auto place uv', () => {
   assert.ok(r.placed.b.origin[0] > 0 || r.placed.b.origin[1] > 0);
 });
 
+test('scaleTexture: nearest-neighbor rescale', () => {
+  const src = core.createTexture(2, 2, [1, 2, 3, 255]);
+  core.setPixel(src, 2, 1, 0, [9, 9, 9, 255]);
+  const big = core.scaleTexture(src, 2, 2, 4, 4);
+  assert.equal(big.length, 4 * 4 * 4);
+  assert.deepEqual(core.getPixel(big, 4, 0, 0), [1, 2, 3, 255]);
+  assert.deepEqual(core.getPixel(big, 4, 1, 1), [1, 2, 3, 255]); // blocky upscale
+  assert.deepEqual(core.getPixel(big, 4, 3, 0), [9, 9, 9, 255]); // src(1,0) block
+  assert.deepEqual(core.getPixel(big, 4, 3, 1), [9, 9, 9, 255]); // same block, row below
+  assert.deepEqual(core.getPixel(big, 4, 2, 3), [1, 2, 3, 255]); // src(1,1) is base color
+  const small = core.scaleTexture(big, 4, 4, 2, 2);
+  assert.deepEqual(core.getPixel(small, 2, 1, 0), [9, 9, 9, 255]);
+});
+
+test('scaleUVRects: scales every face rect', () => {
+  const uv = core.mcFaceRects('head');
+  const s2 = core.scaleUVRects(uv, 2);
+  assert.deepEqual(s2.front, { x: 16, y: 16, w: 16, h: 16 });
+  assert.deepEqual(s2.up, { x: 16, y: 0, w: 16, h: 16 });
+});
+
+test('defaultRig(2): 128x128 Bedrock-HD layout', () => {
+  const rig = core.defaultRig(2);
+  const head = rig.find((e) => e.id === 'head');
+  assert.deepEqual(head.uv.front, { x: 16, y: 16, w: 16, h: 16 });
+  const body = rig.find((e) => e.id === 'body');
+  assert.deepEqual(body.uv.front, { x: 40, y: 40, w: 16, h: 24 });
+});
+
+test('generatePresetTexture at 128x128 fills the HD layout', () => {
+  const buf = core.generatePresetTexture('steve', 1, 128, 128);
+  assert.equal(buf.length, 128 * 128 * 4);
+  const px = core.getPixel(buf, 128, 16, 16); // scaled head-front origin
+  assert.equal(px[3], 255, 'head front must be painted at the scaled layout position');
+  const same = core.generatePresetTexture('steve', 1, 128, 128);
+  assert.deepEqual([...buf], [...same], 'deterministic per seed');
+});
+
+test('makeProject(128): square texture + scaled rig + valid project', () => {
+  const p = core.makeProject({ width: 128 });
+  assert.equal(p.texture.width, 128);
+  assert.equal(p.texture.height, 128);
+  const head = p.elements.find((e) => e.id === 'head');
+  assert.equal(head.uv.front.w, 16);
+  assert.equal(core.validateProject({ ...p, texture: { width: 128, height: 128, data: null } }).ok, true);
+});
+
 console.log(`\n${passed} tests passed`);

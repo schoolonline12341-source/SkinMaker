@@ -262,25 +262,51 @@ export const MC_SKIN_LAYOUT = {
 };
 
 /** Face rects for one named part of the standard layout. */
-export function mcFaceRects(part) {
+export function mcFaceRects(part, scale = 1) {
   const p = MC_SKIN_LAYOUT[part];
   if (!p) throw new Error('unknown skin part: ' + part);
-  return unwrapBox(p.uv[0], p.uv[1], p.size[0], p.size[1], p.size[2]);
+  return unwrapBox(p.uv[0] * scale, p.uv[1] * scale, p.size[0] * scale, p.size[1] * scale, p.size[2] * scale);
+}
+
+/** Nearest-neighbor rescale of a texture (blocky — Minecraft-style HD). */
+export function scaleTexture(buf, sw, sh, dw, dh) {
+  const out = new Uint8ClampedArray(dw * dh * 4);
+  for (let y = 0; y < dh; y++) {
+    const sy = Math.min(sh - 1, Math.floor((y * sh) / dh));
+    for (let x = 0; x < dw; x++) {
+      const sx = Math.min(sw - 1, Math.floor((x * sw) / dw));
+      const si = pixelIndex(sx, sy, sw), di = pixelIndex(x, y, dw);
+      out[di] = buf[si]; out[di + 1] = buf[si + 1]; out[di + 2] = buf[si + 2]; out[di + 3] = buf[si + 3];
+    }
+  }
+  return out;
+}
+
+/** Scale every UV face rect by a factor (64 ↔ 128 Bedrock-HD layout switch). */
+export function scaleUVRects(uv, factor) {
+  const out = {};
+  for (const [face, r] of Object.entries(uv)) {
+    out[face] = {
+      x: Math.round(r.x * factor), y: Math.round(r.y * factor),
+      w: Math.round(r.w * factor), h: Math.round(r.h * factor),
+    };
+  }
+  return out;
 }
 
 /**
  * Default Steve-rig element list (positions in model units, origin at body center).
  * `uv` maps face name → rect; `part` links back to the standard layout.
  */
-export function defaultRig() {
+export function defaultRig(scale = 1) {
   return [
-    { id: 'head', name: 'Head', part: 'head', origin: [0, 24, 0], from: [-4, 24, -4], to: [4, 32, 4], rotation: [0, 0, 0], uv: mcFaceRects('head'), overlay: false },
-    { id: 'hat', name: 'Hat', part: 'hat', origin: [0, 24, 0], from: [-4.25, 23.75, -4.25], to: [4.25, 32.25, 4.25], rotation: [0, 0, 0], uv: mcFaceRects('hat'), overlay: true, hidden: false },
-    { id: 'body', name: 'Body', part: 'body', origin: [0, 24, 0], from: [-4, 12, -2], to: [4, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('body'), overlay: false },
-    { id: 'rightArm', name: 'Right Arm', part: 'rightArm', origin: [5, 22, 0], from: [4, 12, -2], to: [8, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('rightArm'), overlay: false },
-    { id: 'leftArm', name: 'Left Arm', part: 'leftArm', origin: [-5, 22, 0], from: [-8, 12, -2], to: [-4, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('leftArm'), overlay: false },
-    { id: 'rightLeg', name: 'Right Leg', part: 'rightLeg', origin: [1.9, 12, 0], from: [-2, 0, -2], to: [2, 12, 2], rotation: [0, 0, 0], uv: mcFaceRects('rightLeg'), overlay: false },
-    { id: 'leftLeg', name: 'Left Leg', part: 'leftLeg', origin: [-1.9, 12, 0], from: [-2, 0, -2], to: [2, 12, 2], rotation: [0, 0, 0], uv: mcFaceRects('leftLeg'), overlay: false },
+    { id: 'head', name: 'Head', part: 'head', origin: [0, 24, 0], from: [-4, 24, -4], to: [4, 32, 4], rotation: [0, 0, 0], uv: mcFaceRects('head', scale), overlay: false },
+    { id: 'hat', name: 'Hat', part: 'hat', origin: [0, 24, 0], from: [-4.25, 23.75, -4.25], to: [4.25, 32.25, 4.25], rotation: [0, 0, 0], uv: mcFaceRects('hat', scale), overlay: true, hidden: false },
+    { id: 'body', name: 'Body', part: 'body', origin: [0, 24, 0], from: [-4, 12, -2], to: [4, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('body', scale), overlay: false },
+    { id: 'rightArm', name: 'Right Arm', part: 'rightArm', origin: [5, 22, 0], from: [4, 12, -2], to: [8, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('rightArm', scale), overlay: false },
+    { id: 'leftArm', name: 'Left Arm', part: 'leftArm', origin: [-5, 22, 0], from: [-8, 12, -2], to: [-4, 24, 2], rotation: [0, 0, 0], uv: mcFaceRects('leftArm', scale), overlay: false },
+    { id: 'rightLeg', name: 'Right Leg', part: 'rightLeg', origin: [1.9, 12, 0], from: [-2, 0, -2], to: [2, 12, 2], rotation: [0, 0, 0], uv: mcFaceRects('rightLeg', scale), overlay: false },
+    { id: 'leftLeg', name: 'Left Leg', part: 'leftLeg', origin: [-1.9, 12, 0], from: [-2, 0, -2], to: [2, 12, 2], rotation: [0, 0, 0], uv: mcFaceRects('leftLeg', scale), overlay: false },
   ];
 }
 
@@ -417,9 +443,16 @@ function paintFaceDetail(buf, w, h, part, face, colorHex, rect) {
 
 /**
  * Generate a full character skin texture procedurally.
- * Deterministic for a given (preset, seed).
+ * Deterministic for a given (preset, seed). Painted on the 64 layout, then
+ * nearest-scaled for 128×128 (Bedrock-HD) or other square sizes.
  */
 export function generatePresetTexture(preset, seed = 1, w = 64, h = 64) {
+  const base = generateBase64(preset, seed);
+  return w === 64 && h === 64 ? base : scaleTexture(base, 64, 64, w, h);
+}
+
+function generateBase64(preset, seed = 1) {
+  const w = 64, h = 64;
   const colors = PRESET_PALETTES[preset] || PRESET_PALETTES.steve;
   const buf = createTexture(w, h, [0, 0, 0, 0]);
   const rand = mulberry32(seed);
@@ -518,11 +551,12 @@ export function serializeProject(project) {
 }
 
 export function makeProject(opts = {}) {
+  const width = opts.width || 64;
   return {
     format: opts.format || 'minecraft_skin',
     name: opts.name || 'Untitled',
-    texture: { width: opts.width || 64, height: opts.height || 64, data: null },
-    elements: defaultRig(),
+    texture: { width, height: opts.height || width, data: null },
+    elements: defaultRig(width / 64),
     meta: { created: Date.now(), generator: 'SkinMaker' },
   };
 }

@@ -355,10 +355,35 @@ fn mulberry32(seed: u64) -> impl FnMut() -> f64 {
     }
 }
 
+/// Nearest-neighbor rescale (parity with `scaleTexture` in core.mjs).
+pub fn scale_texture(buf: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<u8> {
+    let mut out = vec![0u8; dw * dh * 4];
+    for y in 0..dh {
+        let sy = ((y * sh) / dh).min(sh - 1);
+        for x in 0..dw {
+            let sx = ((x * sw) / dw).min(sw - 1);
+            let si = pixel_index(sx, sy, sw);
+            let di = pixel_index(x, y, dw);
+            out[di..di + 4].copy_from_slice(&buf[si..si + 4]);
+        }
+    }
+    out
+}
+
 /// Generate a character skin texture procedurally (deterministic per preset+seed).
-/// Behavioral parity with `generatePresetTexture` in core.mjs — same palette,
-/// layout and detailing steps; floats may differ in the last ulp per platform.
+/// Behavioral parity with `generatePresetTexture` in core.mjs — painted on the
+/// 64 layout, then nearest-scaled for 128x128 (Bedrock-HD) or other squares.
 pub fn generate_preset_texture(preset: &str, seed: u64, w: usize, h: usize) -> Vec<u8> {
+    let base = generate_base_64(preset, seed);
+    if w == 64 && h == 64 {
+        base
+    } else {
+        scale_texture(&base, 64, 64, w, h)
+    }
+}
+
+fn generate_base_64(preset: &str, seed: u64) -> Vec<u8> {
+    let (w, h) = (64usize, 64usize);
     let pal = preset_palette(preset);
     let (skin, shirt, pants, shoes, hair, _eyes, accent) = (
         hex_to_rgb(pal.skin), hex_to_rgb(pal.shirt), hex_to_rgb(pal.pants),
@@ -538,5 +563,21 @@ mod tests {
     #[test]
     fn noise_deterministic() {
         assert_eq!(noise2d(1.0, 2.0, 3.0), noise2d(1.0, 2.0, 3.0));
+    }
+
+    #[test]
+    fn scale_texture_nearest() {
+        let src = create_texture(2, 2, [1, 2, 3, 255]);
+        let big = scale_texture(&src, 2, 2, 4, 4);
+        assert_eq!(get_pixel(&big, 4, 0, 0), [1, 2, 3, 255]);
+        assert_eq!(get_pixel(&big, 4, 1, 1), [1, 2, 3, 255]);
+        assert_eq!(get_pixel(&big, 4, 3, 3), [1, 2, 3, 255]);
+    }
+
+    #[test]
+    fn generate_128_fills_scaled_layout() {
+        let buf = generate_preset_texture("steve", 1, 128, 128);
+        assert_eq!(buf.len(), 128 * 128 * 4);
+        assert_eq!(get_pixel(&buf, 128, 16, 16)[3], 255); // scaled head-front origin
     }
 }

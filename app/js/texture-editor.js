@@ -175,10 +175,16 @@ export class TextureEditor {
         const octx = off.getContext('2d');
         octx.drawImage(img, 0, 0);
         const data = octx.getImageData(0, 0, img.width, img.height);
+        const oldW = this.state.texW;
         this.state.snapshot('import png');
         this.state.project.texture.width = img.width;
         this.state.project.texture.height = img.height;
         this.state.texture = new Uint8ClampedArray(data.data);
+        if (oldW && img.width !== oldW) {
+          const factor = img.width / oldW;
+          for (const el of this.state.project.elements) el.uv = core.scaleUVRects(el.uv, factor);
+          this.bus.emit('elements:changed', this.state.project.elements);
+        }
         this.bus.emit('texture:changed', this.state.texture);
         URL.revokeObjectURL(img.src);
         resolve({ width: img.width, height: img.height });

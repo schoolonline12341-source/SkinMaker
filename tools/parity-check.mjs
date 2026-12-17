@@ -17,6 +17,7 @@ const REQUIRED = [
   ['replace_color', 'replaceColor'], ['auto_palette', 'autoPalette'], ['quantize', 'quantize'],
   ['noise2d', 'noise2d'], ['value_noise', 'valueNoise'], ['fbm', 'fbm'],
   ['unwrap_box', 'unwrapBox'], ['box_footprint', 'boxFootprint'], ['auto_place_uv', 'autoPlaceUV'],
+  ['scale_texture', 'scaleTexture'],
   ['generate_preset_texture', 'generatePresetTexture'], ['validate_project', 'validateProject'],
 ];
 

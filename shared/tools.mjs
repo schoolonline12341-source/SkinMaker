@@ -25,6 +25,7 @@ function texArgs(args) {
 function presetSize(args) {
   const w = args.width ?? 64, h = args.height ?? 64;
   if (!isValidSkinSize(w, h)) throw new Error(`invalid texture size ${w}x${h}`);
+  if (w !== h) throw new Error('preset generation requires a square texture (64×32 legacy is import-only)');
   return { w, h };
 }
 
