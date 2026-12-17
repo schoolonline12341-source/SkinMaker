@@ -7,10 +7,7 @@
 
 import * as THREE from '../vendor/three.module.js';
 import * as core from '../../shared/core.mjs';
-
-const FACE_ORDER = ['px', 'nx', 'py', 'ny', 'pz', 'nz']; // three group order
-const FACE_KEYS = { px: 'right', nx: 'left', py: 'up', ny: 'down', pz: 'front', nz: 'back' };
-const FACE_SHADE = { py: 1.0, ny: 0.55, pz: 0.92, nz: 0.72, px: 0.8, nx: 0.66 };
+import { buildBoxGeometry } from './box-geometry.js';
 
 export class Viewport {
   constructor(canvas, state, bus) {
@@ -114,46 +111,6 @@ export class Viewport {
 
   /* ---------------- model building ---------------- */
 
-  buildBoxGeometry(el, texW, texH) {
-    const [x0, y0, z0] = el.from, [x1, y1, z1] = el.to;
-    const positions = [];
-    const uvs = [];
-    const colors = [];
-    const indices = [];
-
-    // per face: [normal axis corners] with (u,v) rect from el.uv
-    const corners = {
-      pz: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], // front
-      nz: [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], // back
-      px: [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], // right
-      nx: [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], // left
-      py: [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], // up
-      ny: [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], // down
-    };
-
-    FACE_ORDER.forEach((face, fi) => {
-      const rect = el.uv[FACE_KEYS[face]];
-      const base = fi * 4;
-      const u0 = rect.x / texW, u1 = (rect.x + rect.w) / texW;
-      const vTop = 1 - rect.y / texH, vBot = 1 - (rect.y + rect.h) / texH;
-      const uvsFace = [[u0, vTop], [u1, vTop], [u1, vBot], [u0, vBot]];
-      const shade = FACE_SHADE[face] * (el.overlay ? 1.06 : 1);
-      corners[face].forEach((c, i) => {
-        positions.push(...c);
-        uvs.push(...uvsFace[i]);
-        colors.push(shade, shade, shade);
-      });
-      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    });
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.setIndex(indices);
-    return geo;
-  }
-
   ensureTexture() {
     if (this.texCanvas) return this.texCanvas;
     this.texCanvas = document.createElement('canvas');
@@ -183,32 +140,36 @@ export class Viewport {
 
   rebuildModel() {
     for (const { mesh, edges } of this.meshes.values()) {
-      this.modelGroup.remove(mesh, edges);
+      this.modelGroup.remove(mesh);
       mesh.geometry.dispose();
       edges.geometry.dispose();
+      mesh.material.dispose();
+      edges.material.dispose();
     }
     this.meshes.clear();
     const els = this.state.project?.elements || [];
     for (const el of els) {
-      const geo = this.buildBoxGeometry(el, this.state.texW, this.state.texH);
+      const { geometry, pivot } = buildBoxGeometry(el, this.state.texW, this.state.texH);
       const mat = new THREE.MeshBasicMaterial({
-        map: this.threeTexture || this.ensureTextureTexture(),
+        map: this.ensureTextureTexture(),
         vertexColors: true,
         transparent: true,
         alphaTest: 0.05,
         side: THREE.FrontSide,
         wireframe: this.wireframe,
       });
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(geometry, mat);
+      mesh.position.set(pivot[0], pivot[1], pivot[2]);
       mesh.userData.elementId = el.id;
 
       const edges = new THREE.LineSegments(
-        new THREE.EdgesGeometry(geo),
+        new THREE.EdgesGeometry(geometry),
         new THREE.LineBasicMaterial({ color: 0x576f82, transparent: true, opacity: 0.35 }),
       );
       edges.visible = this.outlines;
+      mesh.add(edges); // inherit pivot position + rotation
 
-      this.modelGroup.add(mesh, edges);
+      this.modelGroup.add(mesh);
       this.meshes.set(el.id, { mesh, edges });
     }
     this.highlightSelection(this.state.selection);
@@ -257,6 +218,7 @@ export class Viewport {
         dragging = 'pan';
       } else if (e.button === 0 && this.tool === 'move') {
         dragging = 'move';
+        this._dragCapture = this.state.capture(); // pre-drag state for undo
       } else {
         dragging = 'orbit';
       }
@@ -302,7 +264,10 @@ export class Viewport {
 
     const end = (e) => {
       if (dragging === 'paint') this.bus.emit('paint:end');
-      if (dragging === 'move' && moved) this.state.snapshot('move cube');
+      if (dragging === 'move' && moved && this._dragCapture) {
+        this.state.commitCapture(this._dragCapture, 'move cube');
+        this._dragCapture = null;
+      }
       if (dragging === 'orbit' && !moved && (this.tool === 'select' || this.tool === 'move')) {
         const hit = this.pickFace();
         if (hit?.object?.userData?.elementId) this.onSelect?.(hit.object.userData.elementId, e?.shiftKey);
@@ -380,7 +345,6 @@ export class Viewport {
         if (el.part === 'leftArm') entry.mesh.rotation.x = -swing;
         if (el.part === 'rightLeg') entry.mesh.rotation.x = -swing * 0.8;
         if (el.part === 'leftLeg') entry.mesh.rotation.x = swing * 0.8;
-        entry.edges.rotation.copy(entry.mesh.rotation);
       }
     } else if (this.modelGroup.position.y !== 0) {
       this.modelGroup.position.y = 0;

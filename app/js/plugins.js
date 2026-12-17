@@ -29,7 +29,6 @@ export class PluginRegistry {
     const plugin = this.plugins.get(id);
     if (!plugin || this.contexts.has(id)) return;
     const ctx = this.container.child();
-    ctx.inject({}); // warm
     try {
       plugin.activate?.(ctx);
       this.contexts.set(id, ctx);

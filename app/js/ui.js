@@ -5,6 +5,7 @@
  */
 
 import * as core from '../../shared/core.mjs';
+import { sanitizeJson } from '../../shared/security.mjs';
 
 export class UI {
   constructor(ctx) {
@@ -17,16 +18,19 @@ export class UI {
     this.agent = ctx.get('agent');
     this.textureEditor = ctx.get('textureEditor');
     this.viewport = ctx.get('viewport');
+    this.plugins = ctx.get('plugins');
 
     this.bindMenus();
     this.bindTabs();
     this.bindToolrail();
     this.bindProperties();
     this.bindPalette();
+    this.bindAI();
     this.bindSettings();
     this.bindStartScreen();
     this.bindBus();
     this.renderOutliner();
+    this.renderPlugins();
     this.textureEditor.renderPalette();
   }
 
@@ -140,12 +144,55 @@ export class UI {
       });
       list.appendChild(row);
     }
-    this.bindProperties(); // refresh form state
+    this.syncProperties(); // refresh form values for current selection
   }
 
   /* ---------------- properties ---------------- */
 
+  /** One-time input listeners (delegation-free but bound ONCE — never per selection). */
   bindProperties() {
+    const commitGeom = () => {
+      const el = this.state.selected;
+      if (!el) return;
+      const read = (id) => Number(document.getElementById(id)?.value || 0);
+      this.state.snapshot('edit properties'); // pre-change state for undo
+      el.name = document.getElementById('el-name').value || el.name;
+      el.from = [read('el-from-x'), read('el-from-y'), read('el-from-z')];
+      el.to = [read('el-to-x'), read('el-to-y'), read('el-to-z')];
+      el.rotation = [read('el-rot-x'), read('el-rot-y'), read('el-rot-z')];
+      this.bus.emit('elements:changed', this.state.project.elements);
+    };
+    ['el-name', 'el-from-x', 'el-from-y', 'el-from-z', 'el-to-x', 'el-to-y', 'el-to-z',
+      'el-rot-x', 'el-rot-y', 'el-rot-z'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', commitGeom);
+    });
+
+    document.getElementById('el-visible')?.addEventListener('change', (e) => {
+      const el = this.state.selected;
+      if (el) {
+        this.state.snapshot('toggle visibility');
+        el.hidden = !e.target.checked;
+        this.bus.emit('elements:changed', this.state.project.elements);
+      }
+    });
+
+    const uvCommit = () => {
+      const el = this.state.selected;
+      if (!el) return;
+      const face = document.getElementById('uv-face').value;
+      const rect = el.uv[face];
+      this.state.snapshot('edit uv'); // pre-change state for undo
+      rect.x = Number(document.getElementById('uv-x').value);
+      rect.y = Number(document.getElementById('uv-y').value);
+      this.bus.emit('elements:changed', this.state.project.elements);
+    };
+    document.getElementById('uv-x')?.addEventListener('change', uvCommit);
+    document.getElementById('uv-y')?.addEventListener('change', uvCommit);
+    document.getElementById('uv-face')?.addEventListener('change', () => this.syncProperties());
+  }
+
+  /** Populate the form from the current selection (no listener rebinding). */
+  syncProperties() {
     const s = this.state.selected;
     const empty = document.getElementById('props-empty');
     const form = document.getElementById('props-form');
@@ -168,49 +215,6 @@ export class UI {
       set('uv-x', rect.x);
       set('uv-y', rect.y);
     }
-
-    // one-time listeners per element (cheap approach: rebind on render)
-    if (this._propsBoundFor === s.id) return;
-    this._propsBoundFor = s.id;
-
-    const commitGeom = () => {
-      const el = this.state.selected;
-      if (!el) return;
-      const read = (id) => Number(document.getElementById(id)?.value || 0);
-      el.name = document.getElementById('el-name').value || el.name;
-      el.from = [read('el-from-x'), read('el-from-y'), read('el-from-z')];
-      el.to = [read('el-to-x'), read('el-to-y'), read('el-to-z')];
-      el.rotation = [read('el-rot-x'), read('el-rot-y'), read('el-rot-z')];
-      this.state.snapshot('edit properties');
-      this.bus.emit('elements:changed', this.state.project.elements);
-    };
-
-    ['el-name', 'el-from-x', 'el-from-y', 'el-from-z', 'el-to-x', 'el-to-y', 'el-to-z',
-      'el-rot-x', 'el-rot-y', 'el-rot-z'].forEach((id) => {
-      document.getElementById(id)?.addEventListener('change', commitGeom);
-    });
-
-    document.getElementById('el-visible')?.addEventListener('change', (e) => {
-      const el = this.state.selected;
-      if (el) {
-        el.hidden = !e.target.checked;
-        this.bus.emit('elements:changed', this.state.project.elements);
-      }
-    });
-
-    const uvCommit = () => {
-      const el = this.state.selected;
-      if (!el) return;
-      const face = document.getElementById('uv-face').value;
-      const rect = el.uv[face];
-      rect.x = Number(document.getElementById('uv-x').value);
-      rect.y = Number(document.getElementById('uv-y').value);
-      this.state.snapshot('edit uv');
-      this.bus.emit('elements:changed', this.state.project.elements);
-    };
-    document.getElementById('uv-x')?.addEventListener('change', uvCommit);
-    document.getElementById('uv-y')?.addEventListener('change', uvCommit);
-    document.getElementById('uv-face')?.addEventListener('change', () => this.bindProperties());
   }
 
   /* ---------------- palette / brush ---------------- */
@@ -248,6 +252,46 @@ export class UI {
     this.bus.on('texture:cursor', ({ x, y }) => {
       document.getElementById('status-cursor').textContent = `${x}, ${y}`;
     });
+  }
+
+  /* ---------------- AI panel ---------------- */
+
+  bindAI() {
+    document.querySelectorAll('#ai-chips .chip[data-task]').forEach((chip) => {
+      chip.addEventListener('click', async () => {
+        this.showTab('ai');
+        try {
+          await this.agent.run(chip.dataset.task);
+        } catch (err) {
+          this.toast('Task failed: ' + err.message);
+        }
+      });
+    });
+    document.getElementById('ai-task')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.dispatch('ai-run');
+    });
+  }
+
+  /* ---------------- plugins panel ---------------- */
+
+  renderPlugins() {
+    const list = document.getElementById('plugin-list');
+    if (!list || !this.plugins) return;
+    list.innerHTML = '';
+    for (const p of this.plugins.list()) {
+      const card = document.createElement('div');
+      card.className = 'plugin-card';
+      card.innerHTML = `
+        <h5>${escapeHtml(p.name)} <span class="badge ${p.active ? 'on' : ''}">${p.active ? 'active' : 'off'}</span>
+          <span class="muted" style="margin-left:auto;font-size:10px">v${escapeHtml(p.version)}</span></h5>
+        <p>${escapeHtml(p.description)}</p>
+        <div class="tool-row mt8">
+          <button class="btn small ${p.active ? '' : 'primary'}">${p.active ? 'Disable' : 'Enable'}</button>
+          <span class="muted mono" style="font-size:10px">${escapeHtml((p.provides || []).join(' · '))}</span>
+        </div>`;
+      card.querySelector('button').addEventListener('click', () => this.plugins.toggle(p.id));
+      list.appendChild(card);
+    }
   }
 
   /* ---------------- settings ---------------- */
@@ -344,9 +388,9 @@ export class UI {
     this.bus.on('elements:changed', () => this.renderOutliner());
     this.bus.on('selection:changed', () => {
       this.renderOutliner();
-      this._propsBoundFor = null;
-      this.bindProperties();
+      this.syncProperties();
     });
+    this.bus.on('plugins:changed', () => this.renderPlugins());
     this.bus.on('viewport:fps', (fps) => {
       document.getElementById('status-fps').textContent = fps;
     });
@@ -414,17 +458,25 @@ export class UI {
       case 'import-json': {
         const file = await pickFile('.json');
         if (!file) break;
-        const text = await file.text();
-        this.loadProjectJson(JSON.parse(text));
-        this.toast('Project imported.');
+        try {
+          const text = await file.text();
+          this.loadProjectJson(sanitizeJson(JSON.parse(text)));
+          this.toast('Project imported.');
+        } catch (err) {
+          this.toast('Import failed: ' + err.message);
+        }
         break;
       }
       case 'import-png': {
         const file = await pickFile('image/png,image/*');
         if (!file) break;
-        const info = await this.textureEditor.importPNG(file);
-        this.toast(`Texture imported (${info.width}×${info.height}).`);
-        this.hideStart();
+        try {
+          const info = await this.textureEditor.importPNG(file);
+          this.toast(`Texture imported (${info.width}×${info.height}).`);
+          this.hideStart();
+        } catch (err) {
+          this.toast('Import failed: ' + err.message);
+        }
         break;
       }
       case 'screenshot': {
@@ -585,16 +637,20 @@ export class UI {
         const task = document.getElementById('ai-task').value.trim();
         if (!task) { this.toast('Type a task first.'); break; }
         this.showTab('ai');
-        await this.agent.run(task);
+        try {
+          await this.agent.run(task);
+        } catch (err) {
+          this.toast('Task failed: ' + err.message);
+        }
         break;
       }
       case 'ai-fix-symmetry':
         this.showTab('ai');
-        await this.agent.run('fix symmetry');
+        await this.agent.run('fix symmetry').catch((err) => this.toast('Task failed: ' + err.message));
         break;
       case 'ai-lint':
         this.showTab('ai');
-        await this.agent.run('lint skin');
+        await this.agent.run('lint skin').catch((err) => this.toast('Task failed: ' + err.message));
         break;
       case 'uv-autoplace': {
         const boxes = s.project.elements

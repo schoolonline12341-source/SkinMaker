@@ -5,6 +5,7 @@
  */
 
 import * as core from '../../shared/core.mjs';
+import { isValidSkinSize } from '../../shared/security.mjs';
 
 export class TextureEditor {
   constructor(state, bus) {
@@ -53,11 +54,13 @@ export class TextureEditor {
 
   /** 3D paint entry (wired from viewport.onPaint) with stroke undo. */
   paint3d(x, y) {
+    if (this.paintTool === 'picker') {
+      this.applyPaint(x, y); // picking mutates nothing — no undo entry
+      return;
+    }
     if (!this.strokeOpen) {
       this.state.snapshot('paint');
       this.strokeOpen = true;
-      clearTimeout(this.strokeTimer);
-      this.strokeTimer = setTimeout(() => { this.strokeOpen = false; }, 900);
     }
     this.applyPaint(x, y);
     clearTimeout(this.strokeTimer);
@@ -80,7 +83,7 @@ export class TextureEditor {
     c.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       c.setPointerCapture(e.pointerId);
-      this.state.snapshot('paint');
+      if (this.paintTool !== 'picker') this.state.snapshot('paint'); // pickers don't mutate
       this.drawing = true;
       const [x, y] = toPixel(e);
       this.last = [x, y];
@@ -162,6 +165,11 @@ export class TextureEditor {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => {
+        if (!isValidSkinSize(img.width, img.height)) {
+          URL.revokeObjectURL(img.src);
+          reject(new Error(`unsupported texture size ${img.width}×${img.height} (use 64×64, 64×32, 32×32 or 128×128)`));
+          return;
+        }
         const off = document.createElement('canvas');
         off.width = img.width; off.height = img.height;
         const octx = off.getContext('2d');

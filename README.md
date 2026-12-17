@@ -76,8 +76,19 @@ same buffers, same results, status bar shows which engine is live.
 
 ```bash
 npm run parity     # 23 paired algorithms, symbol-surface check
-npm test           # parity + JS algorithm tests (mirrors the Rust #[test]s)
+npm test           # parity + core + regression + security battery (60 checks)
 ```
+
+## 🧪 Re-review (Superpowers · autoresearch · CAI)
+
+The whole codebase was re-seen under three toolkits and every defect fixed
+test-first: **Superpowers** (red-green TDD, systematic debugging),
+**autoresearch** (experiment loop with a keep/discard log), and **CAI**
+(recon → exploit → patch security battery against our own server —
+traversal, prototype pollution, DoS, CORS, header posture). The server is
+hardened (32 MB body cap, sanitized project store, nosniff/referrer headers,
+bounded tool args). Findings, evidence and fixes: [docs/REVIEW.md](docs/REVIEW.md) ·
+experiment log: [docs/experiments.tsv](docs/experiments.tsv).
 
 ## 🗂 Layout
 

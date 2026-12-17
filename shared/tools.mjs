@@ -13,6 +13,20 @@
  */
 
 import * as core from './core.mjs';
+import { validateTextureBuffer, validatePixel, isValidSkinSize } from './security.mjs';
+
+function texArgs(args) {
+  const w = args.width, h = args.height;
+  const buf = decodeB64(args.data || '');
+  validateTextureBuffer(buf, w, h);
+  return { buf, w, h };
+}
+
+function presetSize(args) {
+  const w = args.width ?? 64, h = args.height ?? 64;
+  if (!isValidSkinSize(w, h)) throw new Error(`invalid texture size ${w}x${h}`);
+  return { w, h };
+}
 
 /** @typedef {{id:string,title:string,area:string,scope:string,description:string,input:object,run:Function}} Tool */
 
@@ -52,9 +66,10 @@ defineTool({
     data: 'base64 RGBA buffer',
   },
   run: async (args, ctx) => {
-    const buf = decodeB64(args.data);
+    const { buf, w, h } = texArgs(args);
+    validatePixel(args.x, args.y, w, h);
     const rgba = core.hexToRgb(args.color);
-    const painted = core.floodFill(buf, args.width, args.height, args.x, args.y, rgba, args.tolerance || 0);
+    const painted = core.floodFill(buf, w, h, args.x, args.y, rgba, args.tolerance || 0);
     return { painted, data: encodeB64(buf) };
   },
 });
@@ -64,9 +79,9 @@ defineTool({
   description: 'Mirror the texture across X (left→right) or Y (top→bottom).',
   input: { width: 'number', height: 'number', axis: "'x'|'y'", data: 'base64 RGBA' },
   run: async (args) => {
-    const buf = decodeB64(args.data);
-    if (args.axis === 'y') core.mirrorY(buf, args.width, args.height);
-    else core.mirrorX(buf, args.width, args.height);
+    const { buf, w, h } = texArgs(args);
+    if (args.axis === 'y') core.mirrorY(buf, w, h);
+    else core.mirrorX(buf, w, h);
     return { data: encodeB64(buf) };
   },
 });
@@ -75,7 +90,11 @@ defineTool({
   id: 'texture_palette_auto', title: 'Auto palette', area: 'texture', scope: 'core',
   description: 'Extract the most-used colors of a texture as a palette.',
   input: { width: 'number', height: 'number', max: 'number', data: 'base64 RGBA' },
-  run: async (args) => ({ palette: core.autoPalette(decodeB64(args.data), args.max || 12) }),
+  run: async (args) => {
+    const { buf, w, h } = texArgs(args);
+    const max = Math.max(1, Math.min(32, args.max || 12));
+    return { palette: core.autoPalette(buf, max), width: w, height: h };
+  },
 });
 
 defineTool({
@@ -83,8 +102,8 @@ defineTool({
   description: 'Replace every pixel of one color with another.',
   input: { width: 'number', height: 'number', from: '#rrggbb', to: '#rrggbb', tolerance: 'number', data: 'base64 RGBA' },
   run: async (args) => {
-    const buf = decodeB64(args.data);
-    const n = core.replaceColor(buf, args.width, args.height, core.hexToRgb(args.from), core.hexToRgb(args.to), args.tolerance || 0);
+    const { buf, w, h } = texArgs(args);
+    const n = core.replaceColor(buf, w, h, core.hexToRgb(args.from), core.hexToRgb(args.to), args.tolerance || 0);
     return { replaced: n, data: encodeB64(buf) };
   },
 });
@@ -93,7 +112,14 @@ defineTool({
   id: 'uv_box_unwrap', title: 'Unwrap box UV', area: 'uv', scope: 'core',
   description: 'Minecraft-cross UV rects for a cuboid at origin (u,v).',
   input: { u: 'number', v: 'number', w: 'number', h: 'number', d: 'number' },
-  run: async (a) => core.unwrapBox(a.u, a.v, a.w, a.h, a.d),
+  run: async (a) => {
+    const num = (v) => {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 4096) throw new Error('invalid uv box coordinate');
+      return Math.round(n);
+    };
+    return core.unwrapBox(num(a.u), num(a.v), num(a.w), num(a.h), num(a.d));
+  },
 });
 
 defineTool({
@@ -101,8 +127,11 @@ defineTool({
   description: 'Shelf-pack cuboid UV footprints into free texture space.',
   input: { boxes: '[{id,size:[w,h,d]}]', width: 'number', height: 'number' },
   run: async (a) => {
-    const boxes = (a.boxes || []).map((b) => ({ id: b.id, size: b.size }));
-    return core.autoPlaceUV(boxes, a.width || 64, a.height || 64);
+    const boxes = (a.boxes || []).slice(0, 256).map((b) => ({
+      id: String(b.id).slice(0, 64),
+      size: b.size.map((v) => Math.max(1, Math.min(256, Math.round(Number(v) || 1)))),
+    }));
+    return core.autoPlaceUV(boxes, Math.min(512, a.width || 64), Math.min(512, a.height || 64));
   },
 });
 
@@ -111,8 +140,10 @@ defineTool({
   description: 'Procedurally generate a character skin texture from a preset story + seed.',
   input: { preset: core.PRESETS.join('|'), seed: 'number', width: 'number', height: 'number' },
   run: async (a) => {
-    const buf = core.generatePresetTexture(a.preset || 'steve', a.seed ?? 1, a.width || 64, a.height || 64);
-    return { preset: a.preset || 'steve', seed: a.seed ?? 1, data: encodeB64(buf), width: a.width || 64, height: a.height || 64 };
+    const { w, h } = presetSize(a);
+    const seed = Number.isFinite(Number(a.seed)) ? Number(a.seed) : 1;
+    const buf = core.generatePresetTexture(a.preset || 'steve', seed, w, h);
+    return { preset: a.preset || 'steve', seed, data: encodeB64(buf), width: w, height: h };
   },
 });
 

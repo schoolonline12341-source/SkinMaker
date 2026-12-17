@@ -28,13 +28,18 @@ export const KEYMAPS = {
   },
 };
 
-function combo(e) {
+export function combo(e) {
   const parts = [];
   if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
   if (e.shiftKey) parts.push('Shift');
   if (e.altKey) parts.push('Alt');
   let key = e.key;
   if (key === ' ') key = 'Space';
+  // normalize numpad keys ("NumpadDecimal" → "Numpad." etc.)
+  if (key.startsWith('Numpad') && key.length > 6) {
+    const suffix = { Decimal: '.', Add: '+', Subtract: '-', Multiply: '*', Divide: '/' }[key.slice(6)];
+    if (suffix) key = 'Numpad' + suffix;
+  }
   if (key.length === 1) key = key.toUpperCase();
   if (!['Control', 'Shift', 'Alt', 'Meta'].includes(key)) parts.push(key);
   return parts.join('+');

@@ -332,7 +332,7 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
   background: var(--color-ui);
   border-top: 1px solid var(--color-border);
   padding: 0 12px;
-  font-size: 11px; color: var(--color-subtle-text);
+  font-size: 11px;
   color: var(--color-subtle_text);
   z-index: 30;
 }

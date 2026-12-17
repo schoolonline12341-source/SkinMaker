@@ -143,6 +143,10 @@ export class Agent {
       steps.push({ tool: 'skin_lint', args: {} });
       return { intent: `generate ${preset}`, steps };
     }
+    if (/fix symmetry/.test(t)) {
+      steps.push({ tool: 'skin_symmetry_fix', args: {} });
+      return { intent: 'fix symmetry', steps };
+    }
     if (/(mirror|symmetr)/.test(t)) {
       steps.push({ tool: 'texture_mirror_apply', args: { axis: 'x' } });
       return { intent: 'mirror texture', steps };
@@ -158,10 +162,6 @@ export class Agent {
     if (/screenshot|capture/.test(t)) {
       steps.push({ tool: 'viewport_capture', args: {} });
       return { intent: 'capture viewport', steps };
-    }
-    if (/fix symmetry/.test(t)) {
-      steps.push({ tool: 'skin_symmetry_fix', args: {} });
-      return { intent: 'fix symmetry', steps };
     }
     // unknown → ask lint as a safe default
     steps.push({ tool: 'skin_lint', args: {} });

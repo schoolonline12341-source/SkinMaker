@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import * as core from '../shared/core.mjs';
 import { TOOLS, listTools, defineServerTools, decodeB64, encodeB64 } from '../shared/tools.mjs';
+import { safeJoin, sanitizeJson, securityHeaders, corsHeaders } from '../shared/security.mjs';
 import * as rustBridge from './rust-bridge.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -86,16 +87,17 @@ const slugRe = /^[a-z0-9][a-z0-9-_]{0,63}$/i;
 
 const store = {
   save(id, project) {
-    if (!slugRe.test(id)) throw new Error('bad project id (use letters, digits, - or _)');
+    if (!slugRe.test(id)) throw Object.assign(new Error('bad project id (use letters, digits, - or _)'), { status: 400 });
+    const clean = sanitizeJson(project); // prototype-pollution hygiene
     const file = path.join(DATA_DIR, id + '.json');
-    fs.writeFileSync(file, JSON.stringify({ ...project, id, saved: Date.now() }, null, 2));
+    fs.writeFileSync(file, JSON.stringify({ ...clean, id, saved: Date.now() }, null, 2));
     return { ok: true, id, bytes: fs.statSync(file).size };
   },
   load(id) {
-    if (!slugRe.test(id)) throw new Error('bad project id');
+    if (!slugRe.test(id)) throw Object.assign(new Error('bad project id'), { status: 400 });
     const file = path.join(DATA_DIR, id + '.json');
-    if (!fs.existsSync(file)) throw new Error('no such project: ' + id);
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!fs.existsSync(file)) throw Object.assign(new Error('no such project: ' + id), { status: 404 });
+    return sanitizeJson(JSON.parse(fs.readFileSync(file, 'utf8')));
   },
   list() {
     return fs.readdirSync(DATA_DIR)
@@ -175,7 +177,10 @@ async function execTool(id, args, extraCtx = {}) {
     return { ok: true, id, engine: 'rust', ms: Date.now() - t0, result: out };
   }
 
-  const result = await tool.run(args, { engine: rustBridge.engineInfo().engine, ...extraCtx });
+  const result = await tool.run(args, { engine: rustBridge.engineInfo().engine, ...extraCtx })
+    .catch((err) => {
+      throw Object.assign(err instanceof Error ? err : new Error(String(err)), { status: 400 });
+    });
   return { ok: true, id, engine: rustBridge.engineInfo().engine, ms: Date.now() - t0, result };
 }
 
@@ -199,13 +204,9 @@ function serveFile(res, file) {
   res.writeHead(200, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
     'Cache-Control': ext === '.html' ? 'no-cache' : 'max-age=60',
+    ...securityHeaders(),
   });
   res.end(body);
-}
-
-function safeJoin(base, urlPath) {
-  const p = path.normalize(path.join(base, urlPath));
-  return p.startsWith(base) ? p : null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -237,11 +238,17 @@ function selfInspection() {
 /* HTTP handling                                                       */
 /* ------------------------------------------------------------------ */
 
-function json(res, code, obj) {
+function json(req, res, code, obj) {
   const body = JSON.stringify(obj, null, 2);
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+  res.writeHead(code, {
+    'Content-Type': 'application/json; charset=utf-8',
+    ...securityHeaders(),
+    ...corsHeaders(req.headers.origin),
+  });
   res.end(body);
 }
+
+const MAX_BODY = 32 * 1024 * 1024; // 32 MB — generous for skins, hostile to DoS
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -249,12 +256,24 @@ function readBody(req) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > 256 * 1024 * 1024) { reject(new Error('body too large')); req.destroy(); return; }
+      if (size > MAX_BODY) {
+        reject(Object.assign(new Error('request body too large'), { status: 413 }));
+        req.destroy();
+        return;
+      }
       chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+}
+
+function parseJsonBody(buf) {
+  try {
+    return JSON.parse(buf.toString() || '{}');
+  } catch (err) {
+    throw Object.assign(new Error('invalid JSON body'), { status: 400 });
+  }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -264,45 +283,49 @@ const server = http.createServer(async (req, res) => {
   try {
     /* --- API --- */
     if (p === '/api/health') {
-      return json(res, 200, { ok: true, name: 'SkinMaker', engine: rustBridge.engineInfo().engine, api: core.API_VERSION, uptime_ms: Date.now() - STARTED, tools: TOOLS.size });
+      return json(req, res, 200, { ok: true, name: 'SkinMaker', engine: rustBridge.engineInfo().engine, api: core.API_VERSION, uptime_ms: Date.now() - STARTED, tools: TOOLS.size });
     }
     if (p === '/api/engine') {
-      return json(res, 200, rustBridge.engineInfo());
+      return json(req, res, 200, rustBridge.engineInfo());
     }
     if (p === '/api/engine/refresh' && req.method === 'POST') {
-      return json(res, 200, rustBridge.refresh());
+      return json(req, res, 200, rustBridge.refresh());
     }
     if (p === '/api/inspect/self') {
-      return json(res, 200, selfInspection());
+      return json(req, res, 200, selfInspection());
     }
     if (p === '/api/tools' && req.method === 'GET') {
-      return json(res, 200, { tools: listTools(), scheme: '<area>_<object>_<action> (craft-anything convention)' });
+      return json(req, res, 200, { tools: listTools(), scheme: '<area>_<object>_<action> (craft-anything convention)' });
     }
     if (p === '/api/core/png' && req.method === 'POST') {
-      const body = JSON.parse((await readBody(req)).toString() || '{}');
+      const body = parseJsonBody(await readBody(req));
       const png = encodePng(decodeB64(body.data), body.width, body.height);
-      res.writeHead(200, { 'Content-Type': 'image/png', 'Access-Control-Allow-Origin': '*' });
+      res.writeHead(200, {
+        'Content-Type': 'image/png',
+        ...securityHeaders(),
+        ...corsHeaders(req.headers.origin),
+      });
       return res.end(png);
     }
     if (p.startsWith('/api/tools/') && req.method === 'POST') {
       const id = p.slice('/api/tools/'.length);
-      const body = JSON.parse((await readBody(req)).toString() || '{}');
-      return json(res, 200, await execTool(id, body.args ?? body));
+      const body = parseJsonBody(await readBody(req));
+      return json(req, res, 200, await execTool(id, body.args ?? body));
     }
 
     /* --- project store --- */
     if (p === '/api/projects' && req.method === 'GET') {
-      return json(res, 200, { projects: store.list() });
+      return json(req, res, 200, { projects: store.list() });
     }
-    const m = p.match(/^\/api\/projects\/([a-z0-9-_]+)$/i);
+    const m = p.match(/^\/api\/projects\/([^/]+)$/i);
     if (m) {
       const id = m[1];
-      if (req.method === 'GET') return json(res, 200, store.load(id));
+      if (req.method === 'GET') return json(req, res, 200, store.load(id));
       if (req.method === 'PUT') {
-        const body = JSON.parse((await readBody(req)).toString() || '{}');
-        return json(res, 200, store.save(id, body.project ?? body));
+        const body = parseJsonBody(await readBody(req));
+        return json(req, res, 200, store.save(id, body.project ?? body));
       }
-      if (req.method === 'DELETE') return json(res, 200, store.remove(id));
+      if (req.method === 'DELETE') return json(req, res, 200, store.remove(id));
     }
 
     /* --- static --- */
@@ -314,9 +337,10 @@ const server = http.createServer(async (req, res) => {
     if (file && fs.existsSync(file) && fs.statSync(file).isFile()) {
       return serveFile(res, file);
     }
-    json(res, 404, { error: 'not found', path: p });
+    json(req, res, 404, { error: 'not found', path: p });
   } catch (err) {
-    json(res, err.status || 500, { error: String(err.message || err) });
+    const status = err.status || (err instanceof SyntaxError ? 400 : 500);
+    json(req, res, status, { error: String(err.message || err) });
   }
 });
 

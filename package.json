@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server/server.mjs",
     "dev": "node server/server.mjs",
-    "test": "node tools/parity-check.mjs && node tools/core-tests.mjs",
+    "test": "node tools/parity-check.mjs && node tools/core-tests.mjs && node tools/regression-tests.mjs && node tools/http-tests.mjs",
     "rust": "bash rust/build.sh",
     "parity": "node tools/parity-check.mjs"
   },

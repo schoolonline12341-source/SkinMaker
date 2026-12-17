@@ -62,6 +62,24 @@ export class State {
 
   /* ---------------- undo/redo ---------------- */
 
+  /** Capture the current state up-front (e.g. before an interactive drag). */
+  capture() {
+    return {
+      texture: this.texture.slice(),
+      elements: JSON.parse(JSON.stringify(this.project.elements)),
+      selection: [...this.selection],
+    };
+  }
+
+  /** Push a previously captured pre-state onto the undo stack. */
+  commitCapture(capture, label = '') {
+    this.undoStack.push({ label, ...capture });
+    if (this.undoStack.length > this.limit) this.undoStack.shift();
+    this.redoStack = [];
+    this.bus.emit('elements:changed', this.project.elements);
+    this.bus.emit('texture:changed', this.texture);
+  }
+
   snapshot(label = '') {
     this.undoStack.push({
       label,

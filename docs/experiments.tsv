@@ -1,0 +1,9 @@
+experiment	description	metric_before	metric_after	decision	evidence
+baseline	Initial SkinMaker implementation (pre-review)	core-tests 11/11; parity 23/23; regression 0/10 (unwritten); security audit not run	—	keep	baseline log /tmp/baseline.txt
+review-1	Superpowers re-review (systematic code re-read, TDD capture of findings)	10 latent defects catalogued	regression suite written, RED 0/10	keep	tools/regression-tests.mjs (RED phase output)
+fix-security	CAI hardening: safeJoin, sanitizeJson, arg bounds, headers, CORS, body cap	traversal prefix bug; wildcard CORS; 256 MB body cap; no headers	16/16 http battery	keep	tools/http-tests.mjs
+fix-render	Extract box-geometry.js; fix vertical UV flip (WebGL v=0 is texture bottom); pivot-relative geometry	3D textures rendered upside-down; pose pivots at world origin	regression 10/10 green; uv/pivot tests pass	keep	boxGeometry regression tests
+fix-undo	Pre-change capture semantics (drag move, properties commit, picker noise)	undo restored post-change state; multiplied undo entries	undo/redo exact per operation	capture/commitCapture tests pass
+fix-ui	Bind props listeners once; bind AI chips; render plugin cards; planner 'fix symmetry' mapping	leaked listeners; dead chips; empty plugin panel; wrong planner branch	regression planner test green; DOM cross-check	pass
+fix-server-400	Route regex let malformed project ids fall through to static (404 not 400)	404 on bad id	400 on bad id	root-cause: route gated before slug validation	http battery red→green
+verify-all	Fresh full-suite verification (parity, core, regression, http, DOM, live server)	—	see docs/REVIEW.md §Verification	keep	npm test output
